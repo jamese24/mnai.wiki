@@ -80,7 +80,7 @@ File writes (`fold`, `unfold`, staged proposals, revision sidecars, `checkpoint.
 
 ## Origin, Review Policy & Licensing
 
-- **What `MN` stands for:** `MN` stands for **machine-native** (`mnai` = Machine-Native AI Toolkit; Format 1B magic bytes `4D 4E 01 00` = `"MN\x01\x00"`).
+- **`MN`** stands for **machine-native** (`mnai` = Machine-Native AI Toolkit; Format 1B magic bytes `4D 4E 01 00` = `"MN\x01\x00"`).
 - **Origin:** The ISO C17 source bundle (`mnai.h`, `mnai.c`, `Makefile`, `FORMAT_SPEC.md`, `reference_decoder.py`, `README.md`, `LICENSE`, `NOTICE`) is generated deterministically from a machine-native specification whose compiler and specification are licensed under **Apache-2.0**. Rebuilding the shipped `darwin-arm64` binary byte-for-byte from `mnai.c` requires a matching Apple Silicon toolchain and SDK with `MACOSX_DEPLOYMENT_TARGET=12.0` and `-o mnai`.
 - **AI assistance & human review:** This project uses AI assistance. Release policy requires targeted human review for anything that cannot be automatically tested.
 - **Licensing & attribution:**
