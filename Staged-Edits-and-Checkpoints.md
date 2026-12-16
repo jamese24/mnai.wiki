@@ -1,0 +1,97 @@
+# Staged Edits, Diffs, Pagination & Checkpoints
+
+`mnai` separates **proposing** an edit from **applying** it, binds every staged proposal to the SHA-256 of the live base file observed when staged, produces verified multi-hunk or compact edit reviews, and binds search/list pagination cursors to the scanned workspace state.
+
+---
+
+## The `.mnai-stage/` Directory
+
+All staging artifacts and workspace checkpoints live under a single internal directory `.mnai-stage/` (created with mode `0700` on POSIX). Neither `list`, `search`, `read`, `query`, `guard`, nor workspace file enumeration treats `.mnai-stage/` as ordinary user content. If `.mnai-stage` is replaced with a symlink or reparse point, `stage`, `diff`, and `checkpoint` refuse to run (while ordinary reads of unrelated files remain unaffected).
+
+| File Pattern | Role |
+| :--- | :--- |
+| `.mnai-stage/s_<encoded-path>.stg` | Raw UTF-8 bytes of the staged proposal for a workspace file (up to `1 MiB`). Characters outside `[A-Za-z0-9._-]` (including `/`) are lowercase percent-encoded (`%2f`, etc.). |
+| `.mnai-stage/r_<sha256(path)>_<proposal_sha256>.rev` | Immutable revision-binding sidecar containing `mnai.revision.v1 <base_sha256 or absent> <proposal_sha256>\n`. |
+| `.mnai-stage/checkpoint.json` | Latest double-scanned aggregate counts and SHA-256 digests (`schema: "mnai.checkpoint.v1"`). |
+| `.mnai-stage/.mnai-lock` | Transient exclusive lock file (`CREATE_NEW` with `ERROR_FILE_EXISTS` / `ERROR_SHARING_VIOLATION` contention handling) used on Windows during `stage` commits (POSIX locks the `.mnai-stage` directory descriptor via `flock`). |
+
+---
+
+## Safe Edit Staging & Base-Revision Binding
+
+### How Revision Binding Works (and What Callers Must Still Check)
+
+`mnai` guarantees that **post-stage** live-file drift is caught before review: once a proposal is staged, its `.rev` sidecar pins the exact `base_sha256` (or `absent`) observed during that `stage` call, and `diff` fails closed if the live file later changes.
+
+> **Important caller responsibility (pre-stage drift):** `mnai stage` does **not** accept an expected-base-hash argument, and `--dry-run` writes nothing to disk. If an agent reads revision A of a file and revision B is saved *before* the agent calls `stage`, `stage` binds to revision B. Automated hosts should therefore retain the `sha256` from their initial `read`, verify it matches the `base_sha256` returned by `stage` / `diff`, and re-verify both `base_sha256` and `proposal_sha256` when applying the approved `.stg` file.
+
+The locked commit protocol works as follows:
+
+1. **Preview first (`--dry-run`):** `mnai stage --dry-run PATH CONTENT` (or `--from-file FILE`) validates the path, UTF-8 encoding, `1 MiB` proposal limit, `1 MiB` NUL-free UTF-8 base-file limit, secret-prefix check, and inode uniqueness, returning `base_present`, `base_sha256`, and `proposal_sha256` without creating `.mnai-stage/`. *(Over MCP stdio, inline `content` is additionally bounded by the `64 KiB` JSON-RPC request frame; use CLI `stage --from-file` for larger proposals up to `1 MiB`.)*
+2. **Hardlink / case-alias guard:** Before committing, `mnai` checks whether another already-staged target resolves to the same underlying file identity (`st_dev`/`st_ino` on POSIX, volume serial + file index on Windows) under a different path spelling. If so, it rejects with `ERR_STALE_REVISION`.
+3. **Immutable sidecar bound to `(path, proposal_sha256)`:** Each staged proposal writes `r_<sha256(path)>_<proposal_sha256>.rev` pinning the observed `base_sha256` (or `absent`).
+   - Repeating the **same** proposal bytes after the live file has changed fails with `ERR_STALE_REVISION` because the existing `.rev` sidecar binds that proposal to the old base hash.
+   - Staging **new** proposal bytes creates a new `.rev` sidecar bound to the current live base hash and atomically replaces the `.stg` file.
+4. **Recovery & housekeeping:** `.rev` sidecars are immutable and accumulate over time. If a live file intentionally changed and you want to clear stale proposals or re-stage identical bytes against the new base, remove the old sidecar/stage files (or `rm -rf .mnai-stage`) and stage fresh.
+5. **Legacy proposals without a `.rev` sidecar** are rejected with `ERR_INVALID_PROPOSAL` and require a fresh stage/review.
+6. **Keep `.mnai-stage/` private:** Do not commit `.mnai-stage/` or publish revision sidecars, as they contain hashes of local workspace paths and file contents.
+
+> **`mnai` never overwrites live files.** After reviewing `mnai diff PATH` and verifying `base_sha256`, `proposal_sha256`, and `eol_changed`, apply the approved `.mnai-stage/s_*.stg` file externally (or discard `.mnai-stage/`).
+
+---
+
+## Multi-Hunk & Compact Review Diff Semantics (`diff` / `workspace_diff`)
+
+When you run `mnai diff PATH [--max-bytes N] [--compact]` (or `mnai diff --compare BASE TARGET [--max-bytes N]`):
+
+1. `mnai` verifies the `.stg` file (exact directory-entry spelling, UTF-8, no NULs, no secret prefixes, `<= 1 MiB`), the live file (if present, `<= 1 MiB`, UTF-8, no NULs), inode uniqueness, and the `.rev` sidecar.
+2. **Byte comparison happens before redaction:**
+   - `changed` is `false` only if the live file exists and is byte-for-byte identical to the staged proposal.
+   - `eol_changed` compares line terminators (`LF`, `CRLF`, trailing newline vs. missing final newline) sequentially across both files, so it becomes `true` on line-ending edits and can also be `true` when the line count changes.
+   - `redacted: true` indicates the live base contained secret tokens/PEM blocks that were redacted in the displayed diff (accompanied by `secret_kinds` and `redacted_lines`).
+   - `masked_change: true` warns that raw bytes changed even though the redacted text looks identical to the proposal.
+3. **Multi-hunk unified diff with SHA-256 replay verification:**
+   - `diff` splits changed regions separated by more than `6` unchanged lines into separate unified hunks (up to 3 context lines around each change), reporting `hunk_count`, `verified_replay` (confirming replaying the computed edits reproduces the exact target SHA-256), and optional `--max-bytes N` budgeting (`truncated: true` when the diff output exceeds the requested budget).
+   - With `--compact` (or `--compare BASE TARGET`), `mnai` emits a structured compact edit review (`status: "verified"` or `"abstain"`, `base_sha256`, `target_sha256`, `edits[]`, `added_lines`, `removed_lines`) instead of a unified diff string. If a comparison target exceeds `1 MiB`, `--compare` returns a structured `"status": "abstain"` object with `"doNotRetryShell": true`.
+   - Unified `diff` output is designed for human/agent review, not for `git apply` (use raw `base_sha256` / `proposal_sha256` and the `.stg` file for exact application).
+4. **Post-render re-check:** Before returning, `mnai` re-verifies the `.stg`, live file, and `.rev` sidecar so concurrent drift fails closed (`ERR_STALE_REVISION`, `ERR_BASE_UNAVAILABLE`, `ERR_INVALID_PROPOSAL`, or `DENY`).
+
+---
+
+## Snapshot-Bound Cursor Pagination (`search` & `list`)
+
+Both `search` (up to `64` hits or `64 KiB` output per page) and `list` (`128` entries/page) return deterministic, sorted pages bound to the scanned scope:
+
+- `snapshot_sha256` hashes the query/scope (including patterns, compact/count_only/context modes), every enumerated file path, every successfully scanned file's SHA-256 (or `-` if skipped), and the omission counters.
+- `next_cursor` has the form `<sha256(snapshot_sha256 + ":" + skip)>:<skip>` (where `skip` is the exact next match index, supporting both fixed-count and byte-capped pages).
+- On subsequent pages, `mnai` recomputes the snapshot and verifies the cursor matches. If represented paths, successful file digests, or omission statistics changed between pages, `mnai` rejects the stale cursor (`DENY`). *(A file that remained skipped on both pages retains the same `-` marker.)*
+
+### Interpreting Coverage Fields
+
+Never treat `"count": 0` as proof that a string is absent across the entire directory unless **`"complete": true`** and **`"has_more": false`** — and note that intentionally excluded entries (`.git`, `.mnai-stage`, and the 20 canonical secret filenames) do not clear `complete: true`:
+
+| Field | Meaning |
+| :--- | :--- |
+| `scanned_files` | Eligible files successfully streamed and included in the scan |
+| `skipped_files` | Regular files skipped due to size (`> 16 MiB`), line length (`> 2 MiB` in search), binary/NUL bytes or invalid UTF-8 (in search), or read failure |
+| `depth_omissions` | Directories skipped because nesting exceeded `16` levels |
+| `limit_omissions` | Entries skipped because the `4,096`-file cap was reached |
+| `unavailable_entries` | Symlinks, denied/long/invalid-UTF-8/secret-prefixed paths, non-regular entries, or unreadable directories |
+| `complete` | `true` only when all omission counters above are `0` **and** `has_more` is `false` (covers the eligible, redacted search scope) |
+
+---
+
+## Double-Scan Workspace Checkpoints (`checkpoint --workspace`)
+
+`mnai checkpoint --workspace` builds two in-memory manifests, hashes each into a single SHA-256 digest, and saves only the aggregate counts and digests:
+
+1. **Workspace digest (`workspace_sha256`):** Hashes sorted `path\tsha256\n` entries over all regular files in scope (excluding `.git`, `.mnai-stage`, canonical secret filenames, optional `--exclude NAME`, and a root `./<leaf>` **symlink** matching `argv[0]`). A regular `./mnai` binary file in the workspace root **is** included unless excluded via `--exclude mnai`.
+2. **Staging digest (`staged_sha256`):** Hashes sorted `path\tsha256\n` entries over all canonical raw staged proposals `.mnai-stage/s_*.stg` (not filtered by `--scope` or `--exclude`).
+
+To guard against mid-scan mutations, `mnai` runs **two full consecutive scans** and writes `.mnai-stage/checkpoint.json` only if both scans produce byte-identical receipt content and identical omitted-symlink counts.
+
+- **Not an atomic filesystem snapshot:** Use a single-writer disposable workspace.
+- **Fail-closed on omissions:** By default, any symlink, depth overflow (`> 16`), file-count overflow (`> 4,096`), denied/unavailable entry, or unreadable file causes `checkpoint` to fail (usually with a JSON diagnostic on stderr; some staging/read errors emit the bare token `ERR_INCOMPLETE_OR_UNSTABLE_CHECKPOINT`). Recovery flags (CLI only):
+  - `--ignore-symlinks` — skip symlinks and include `"omitted_symlinks": N` in stdout JSON (not stored inside `checkpoint.json`)
+  - `--exclude NAME` — exclude one exact directory or filename segment (e.g., `--exclude node_modules` or `--exclude mnai`)
+  - `--scope SUBDIR` — restrict the workspace file scan to a single subdirectory

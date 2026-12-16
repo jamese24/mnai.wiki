@@ -1,0 +1,1 @@
+`mnai` (`v0.2.0` Development Preview) · Code licensed under [Apache-2.0](https://github.com/jamese24/mnai/blob/main/LICENSE) · Format 1B spec under [CC0-1.0](https://github.com/jamese24/mnai/blob/main/FORMAT_SPEC.md) · [Repository](https://github.com/jamese24/mnai)
