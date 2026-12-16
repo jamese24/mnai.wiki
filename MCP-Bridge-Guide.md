@@ -182,6 +182,13 @@ To permit staged proposals in `.mnai-stage/` (still leaving live files untouched
 
 ---
 
+## Getting Best Performance (Batching & Strict Zero-Shell Mode)
+
+- **Strip redundant built-in shell/file tools when your host supports it:** Hiding built-in tools from the model prompt (for example, Claude Code with `--tools "" --strict-mcp-config`) avoids re-sending unused built-in tool schemas on every turn while enforcing a strict zero-shell boundary—see [Benchmarks](https://github.com/jamese24/mnai/wiki/Benchmarks) for the measured `NC` control delta.
+- **Hint batching & reducers in your agent prompt:** Adding a brief system hint—*"Prefer `workspace_read(reads=[...])`, `workspace_query(queries=[...])`, and `workspace_search(patterns=[...], count_only=true)` to inspect multiple files/slices in one call, and use `workspace_diagnostics` / `workspace_sanitizer` for compiler and sanitizer logs"*—cuts multi-turn round trips and repeated prompt overhead.
+
+---
+
 ## Notes on Protocol Semantics
 
 - **Tool error signaling:** Operation failures return JSON-RPC `error` objects (`-32001`/`-32002`) rather than `CallToolResult` with `"isError": true`.
