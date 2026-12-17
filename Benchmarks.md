@@ -2,34 +2,32 @@
 
 This page reports two complementary, reproducible benchmark suites for **`mnai v0.4.0`** (with the immutable `v0.3.0` archive preserved below):
 
-1. **Tier 1 — Deterministic Offline Benchmarks (`B1`–`B7`)**: Zero-cost, zero-network latency, memory, throughput, byte-reduction, and security scorecard on macOS `arm64` (`mnai v0.4.0`) alongside the `v0.3.0` Linux `x86_64` reference baseline.
+1. **Tier 1 — Deterministic Offline Benchmarks (`B1`–`B7`)**: Zero-cost, zero-network latency, memory, throughput, byte-reduction, and security scorecard on both macOS `arm64` and Debian 12 Linux `x86_64` (`mnai v0.4.0`).
 2. **Tier 2 — Paired Live-Agent A/B Benchmarks (`S1`–`S5` + `NC`, `N=10`, `420` Trials)**: Seeded cyclic paired comparison (`A_standard_shell`, Claude `A_lean_builtin`, and `B_mnai_mcp` zero-shell standalone MCP) across Claude Code, Codex CLI, and Gemini (`agy`), including real open-source multi-file feature implementation on pinned `hukkin/tomli v2.4.0` (`1,009` files), pinned to pre-run SHA-256 manifest [`frozen_manifest_v0.4.0.json`](https://github.com/jamese24/mnai/blob/main/benchmarks/live/frozen_manifest_v0.4.0.json).
 
 ---
 
 # Part 1 — Tier 1 Deterministic Benchmarks (`B1`–`B7`)
 
-> **Reproduce locally in < 40 seconds:** Run [`benchmarks/run_bench.py`](https://github.com/jamese24/mnai/blob/main/benchmarks/run_bench.py) (Python 3 standard library only, zero network calls) against any built or downloaded `mnai` binary. Raw JSON receipts are checked in under [`benchmarks/results/v0.4.0-darwin-arm64.json`](https://github.com/jamese24/mnai/blob/main/benchmarks/results/v0.4.0-darwin-arm64.json) (`v0.4.0`) plus the immutable `v0.3.0` archive ([`darwin-arm64.json`](https://github.com/jamese24/mnai/blob/main/benchmarks/results/darwin-arm64.json) and [`linux-x86_64.json`](https://github.com/jamese24/mnai/blob/main/benchmarks/results/linux-x86_64.json)).
+> **Reproduce locally in < 40 seconds:** Run [`benchmarks/run_bench.py`](https://github.com/jamese24/mnai/blob/main/benchmarks/run_bench.py) (Python 3 standard library only, zero network calls) against any built or downloaded `mnai` binary. Raw JSON receipts are checked in under [`benchmarks/results/v0.4.0-darwin-arm64.json`](https://github.com/jamese24/mnai/blob/main/benchmarks/results/v0.4.0-darwin-arm64.json) and [`benchmarks/results/v0.4.0-linux-x86_64.json`](https://github.com/jamese24/mnai/blob/main/benchmarks/results/v0.4.0-linux-x86_64.json) (`v0.4.0`), plus the immutable `v0.3.0` archive ([`darwin-arm64.json`](https://github.com/jamese24/mnai/blob/main/benchmarks/results/darwin-arm64.json) and [`linux-x86_64.json`](https://github.com/jamese24/mnai/blob/main/benchmarks/results/linux-x86_64.json)).
 
 ## Pinned Binaries & Test Environments
 
 | Platform | Binary | Size | Dynamic Runtime Deps | SHA-256 (first 16 hex) | Hardware / OS / Host Compiler | Iterations |
 | :--- | :--- | ---: | :--- | :--- | :--- | :---: |
 | **macOS `arm64` (`v0.4.0`)** | `mnai` (`v0.4.0`) | `224,024 B` | `/usr/lib/libSystem.B.dylib` | `bcb6d2f84c54999c...` | MacBook Pro (14-inch, M4 Pro, 2024; `Mac16,8`), Apple M4 Pro (14-core CPU: 10P+4E, 20-core GPU), 48 GB RAM, macOS 27.2.1 (`26B131`), host cc: Apple clang 21.0.0 | `50` (`+3` warmup) |
-| **Linux `x86_64` (`v0.3.0` ref)** | `mnai-v0.3.0-linux-x86_64` | `186,960 B` | `libc.so.6, /lib64/ld-linux-x86-64.so.2` | `35ec845fe920f3b3...` | Debian 12 VM (`e2-standard-4`, `4` vCPUs) | `50` (`+3` warmup) |
-
-*Note:* `v0.4.0` Linux `x86_64` Tier 1 results will be added alongside the `v0.4.0` Linux release build; the `v0.3.0` Linux `x86_64` column is kept as a reference baseline.
+| **Linux `x86_64` (`v0.4.0`)** | `mnai-v0.4.0-linux-x86_64` | `195,216 B` | `libc.so.6, ld-linux-x86-64.so.2` | `7050cd2db46aec64...` | Google Compute Engine (`e2-standard-4`), Intel(R) Xeon(R) CPU @ 2.20GHz (4-core CPU), 15.6 GB RAM, Debian GNU/Linux 12, host cc: gcc 12.2.0 | `50` (`+3` warmup) |
 
 ---
 
 ## B1 — Footprint & Cold Startup
 
-| Operation | macOS `arm64` `v0.4.0` `p50` / `p95` (ms) | Linux `x86_64` `v0.3.0` `p50` / `p95` (ms) | macOS Peak RSS (`KiB`) |
+| Operation | macOS `arm64` `v0.4.0` `p50` / `p95` (ms) | Linux `x86_64` `v0.4.0` `p50` / `p95` (ms) | macOS Peak RSS (`KiB`) |
 | :--- | :---: | :---: | ---: |
-| `mnai --version` | `2.55` / `3.03` | `1.17` / `1.46` | `1,824` |
-| `mnai mcp-serve` (`initialize` + `ping` + EOF) | `2.57` / `3.22` | `1.14` / `1.37` | `1,968` |
-| `mnai selftest` | `7.35` / `7.89` | `31.57` / `34.73` | *(in-process suite)* |
-| Baseline: `python3 -c "pass"` | `15.41` / `16.15` | `15.88` / `16.73` | `12,992` |
+| `mnai --version` | `2.55` / `3.03` | `1.27` / `1.52` | `1,824` |
+| `mnai mcp-serve` (`initialize` + `ping` + EOF) | `2.57` / `3.22` | `1.33` / `1.71` | `1,968` |
+| `mnai selftest` | `7.35` / `7.89` | `37.02` / `40.88` | *(in-process suite)* |
+| Baseline: `python3 -c "pass"` | `15.41` / `16.15` | `16.74` / `17.62` | `12,992` |
 | Baseline: `node -e ""` | `84.50` / `87.12` | *(not installed on VM)* | `39,472` |
 
 *Measurement note on Linux RSS:* Under Linux with Python 3.11, `resource.getrusage(RUSAGE_CHILDREN)` reports the forked parent Python process's high-water mark (`~10.3 MiB`) prior to `execve`; macOS uses `posix_spawn` and reflects `mnai`'s true `~1.8–1.9 MiB` resident footprint.
@@ -40,13 +38,13 @@ This page reports two complementary, reproducible benchmark suites for **`mnai v
 
 Measured over a single persistent stdio JSON-RPC pipe with zero process respawns:
 
-| Workload | JSON-RPC Calls | macOS `arm64` `v0.4.0` `p50` / `p95` (ms) | Linux `x86_64` `v0.3.0` `p50` / `p95` (ms) | Batch Speedup (`p50`) |
+| Workload | JSON-RPC Calls | macOS `arm64` `v0.4.0` `p50` / `p95` (ms) | Linux `x86_64` `v0.4.0` `p50` / `p95` (ms) | Batch Speedup (`p50`) |
 | :--- | :---: | :---: | :---: | :---: |
-| `workspace_read(reads[16])` (batched) | `1` | `0.39` / `0.45` | `1.10` / `1.25` | **`1.86x`** macOS · **`2.01x`** Linux |
-| `workspace_read` × 16 sequential | `16` | `0.73` / `0.84` | `2.21` / `3.14` | baseline (`16 -> 1` round-trips) |
-| `workspace_query(queries[8])` (batched) | `1` | `0.43` / `0.50` | `1.60` / `1.86` | **`1.60x`** macOS · **`2.02x`** Linux |
-| `workspace_query` × 8 sequential | `8` | `0.68` / `0.78` | `3.24` / `3.75` | baseline (`8 -> 1` round-trips) |
-| **100-call sustained session** | `100` | `100/100` (`29.7 ms` total, `0.26 ms` p50/call) | `100/100` (`86.7 ms` total, `0.84 ms`/call) | **Zero call-cliff failures** |
+| `workspace_read(reads[16])` (batched) | `1` | `0.39` / `0.45` | `1.20` / `1.56` | **`1.86x`** macOS · **`2.59x`** Linux |
+| `workspace_read` × 16 sequential | `16` | `0.73` / `0.84` | `3.11` / `5.22` | baseline (`16 -> 1` round-trips) |
+| `workspace_query(queries[8])` (batched) | `1` | `0.43` / `0.50` | `1.63` / `2.14` | **`1.60x`** macOS · **`2.15x`** Linux |
+| `workspace_query` × 8 sequential | `8` | `0.68` / `0.78` | `3.50` / `4.25` | baseline (`8 -> 1` round-trips) |
+| **100-call sustained session** | `100` | `100/100` (`29.7 ms` total, `0.26 ms` p50/call) | `100/100` (`93.8 ms` total, `0.88 ms`/call) | **Zero call-cliff failures** |
 
 ---
 
@@ -54,15 +52,15 @@ Measured over a single persistent stdio JSON-RPC pipe with zero process respawns
 
 Workspace: `29` non-secret files (`13,889,849 B`) plus inline secret fixtures and a denied `.env` file.
 
-| Operation | Output Bytes | macOS `arm64` `v0.4.0` `p50` / `p95` (ms) | Linux `x86_64` `v0.3.0` `p50` / `p95` (ms) |
+| Operation | Output Bytes | macOS `arm64` `v0.4.0` `p50` / `p95` (ms) | Linux `x86_64` `v0.4.0` `p50` / `p95` (ms) |
 | :--- | ---: | :---: | :---: |
-| `mnai list` (SHA-256 + UTF-8 + line counts) | `4,386` | `47.66` / `48.97` | `122.24` / `126.75` |
-| `mnai search NEEDLE_ALPHA --compact` (page 1, 64 hits + exact totals) | `6,436` | `72.80` / `73.92` | `245.12` / `248.31` |
-| `mnai search NEEDLE_ALPHA --count-only` (all 248 hits) | `1,461` | `73.20` / `77.02` | `245.58` / `251.76` |
-| `mnai search` **8 literal `--pattern`s** (`--count-only`, 1 pass) | `1,569` | `78.27` / `81.60` | `257.96` / `265.08` |
-| `mnai search NEEDLE_RARE_CTX_ --compact --context 3` | `2,988` | `75.03` / `77.94` | `250.66` / `255.46` |
-| `mnai search ... --cursor <token>` (page 2) | `5,351` | `73.83` / `76.31` | `249.01` / `257.98` |
-| Baseline: `grep -rn NEEDLE_ALPHA src docs` *(unbounded, no safety)* | `16,784` | `15.97` / `16.64` | `8.13` / `8.94` |
+| `mnai list` (SHA-256 + UTF-8 + line counts) | `4,386` | `47.66` / `48.97` | `143.91` / `146.19` |
+| `mnai search NEEDLE_ALPHA --compact` (page 1, 64 hits + exact totals) | `6,436` | `72.80` / `73.92` | `266.43` / `269.99` |
+| `mnai search NEEDLE_ALPHA --count-only` (all 248 hits) | `1,461` | `73.20` / `77.02` | `265.83` / `269.81` |
+| `mnai search` **8 literal `--pattern`s** (`--count-only`, 1 pass) | `1,569` | `78.27` / `81.60` | `279.28` / `284.78` |
+| `mnai search NEEDLE_RARE_CTX_ --compact --context 3` | `2,988` | `75.03` / `77.94` | `272.10` / `276.25` |
+| `mnai search ... --cursor <token>` (page 2) | `5,351` | `73.83` / `76.31` | `268.97` / `272.53` |
+| Baseline: `grep -rn NEEDLE_ALPHA src docs` *(unbounded, no safety)* | `16,784` | `15.97` / `16.64` | `8.85` / `9.55` |
 
 *Why `mnai search` does more work than raw `grep`:* Every `mnai search` pass performs strict UTF-8 validation, excludes canonical secret filenames, redacts recognized secrets **before** substring matching, computes SHA-256 snapshot digests for tamper-evident cursor pagination, reports exact `total_matches`/`matched_files`/`scan_complete` on page 1, and enforces a bounded 64 KiB output page.
 
@@ -70,18 +68,18 @@ Workspace: `29` non-secret files (`13,889,849 B`) plus inline secret fixtures an
 
 ## B4 — Structured `query` (CSV, `;`-DSV, Nested JSON, JSONL)
 
-| Workload | Raw Input | Output Bytes | Byte Reduction | macOS `arm64` `v0.4.0` `p50` / `p95` (ms) | Linux `x86_64` `v0.3.0` `p50` / `p95` (ms) |
+| Workload | Raw Input | Output Bytes | Byte Reduction | macOS `arm64` `v0.4.0` `p50` / `p95` (ms) | Linux `x86_64` `v0.4.0` `p50` / `p95` (ms) |
 | :--- | ---: | ---: | :---: | :---: | :---: |
-| CSV (1,500 rows) `--schema-only` | `157,914 B` | `305 B` | **`99.81%`** | `3.35` / `4.01` | `5.47` / `5.96` |
-| CSV `--filter` + `--select` + `--limit 20` | `157,914 B` | `1,453 B` | **`99.08%`** | `3.32` / `3.98` | `5.47` / `5.86` |
-| CSV `--group-by status,region --count-only` | `157,914 B` | `427 B` | **`99.73%`** | `3.95` / `4.35` | `5.50` / `5.89` |
-| `;`-DSV (24,000 headerless rows) `--filter` + `--count-only` | `1,224,000 B` | `300 B` | **`99.98%`** | `14.76` / `15.28` | `37.39` / `39.62` |
-| Nested JSON (750 objects) `--array-path records` | `150,847 B` | `365 B` | **`99.76%`** | `3.83` / `4.11` | `7.63` / `8.34` |
-| JSONL (11,500 lines) `--filter` + `--select` + `--limit 25` | `1,973,130 B` | `1,937 B` | **`99.90%`** | `17.05` / `18.07` | `47.81` / `50.27` |
-| Baseline: `python3` CSV filter + select | `157,914 B` | *(same rows)* | — | `23.41` / `26.76` | `37.49` / `42.91` |
-| Baseline: `python3` JSONL filter + select | `1,973,130 B` | *(same rows)* | — | `31.89` / `34.23` | `69.56` / `75.31` |
-| Baseline: `jq` nested JSON count | `150,847 B` | *(count only)* | — | `6.08` / `6.44` | `40.26` / `45.92` |
-| Baseline: `jq -s` JSONL filter + select | `1,973,130 B` | *(same rows)* | — | `24.97` / `26.38` | `114.94` / `122.70` |
+| CSV (1,500 rows) `--schema-only` | `157,914 B` | `305 B` | **`99.81%`** | `3.35` / `4.01` | `5.17` / `5.63` |
+| CSV `--filter` + `--select` + `--limit 20` | `157,914 B` | `1,453 B` | **`99.08%`** | `3.32` / `3.98` | `5.24` / `5.50` |
+| CSV `--group-by status,region --count-only` | `157,914 B` | `427 B` | **`99.73%`** | `3.95` / `4.35` | `5.38` / `5.84` |
+| `;`-DSV (24,000 headerless rows) `--filter` + `--count-only` | `1,224,000 B` | `300 B` | **`99.98%`** | `14.76` / `15.28` | `38.13` / `39.43` |
+| Nested JSON (750 objects) `--array-path records` | `150,847 B` | `365 B` | **`99.76%`** | `3.83` / `4.11` | `7.12` / `7.70` |
+| JSONL (11,500 lines) `--filter` + `--select` + `--limit 25` | `1,973,130 B` | `1,937 B` | **`99.90%`** | `17.05` / `18.07` | `45.41` / `46.94` |
+| Baseline: `python3` CSV filter + select | `157,914 B` | *(same rows)* | — | `23.41` / `26.76` | `36.10` / `37.92` |
+| Baseline: `python3` JSONL filter + select | `1,973,130 B` | *(same rows)* | — | `31.89` / `34.23` | `72.39` / `74.88` |
+| Baseline: `jq` nested JSON count | `150,847 B` | *(count only)* | — | `6.08` / `6.44` | `39.76` / `40.77` |
+| Baseline: `jq -s` JSONL filter + select | `1,973,130 B` | *(same rows)* | — | `24.97` / `26.38` | `115.06` / `117.25` |
 
 `mnai query` outperforms both `python3` and `jq` on both platforms on CSV, nested JSON, and 2 MiB JSONL while also applying pre-filter secret redaction and SHA-256 input provenance.
 
@@ -89,23 +87,23 @@ Workspace: `29` non-secret files (`13,889,849 B`) plus inline secret fixtures an
 
 ## B5 — Lossless `diagnostics` & `sanitizer` Trace Reduction
 
-| Workload | Raw Input | Reduced Output | Byte Shrinkage | Integrity / Hygiene Check | macOS `arm64` `v0.4.0` `p50` / `p95` (ms) | Linux `x86_64` `v0.3.0` `p50` / `p95` (ms) |
+| Workload | Raw Input | Reduced Output | Byte Shrinkage | Integrity / Hygiene Check | macOS `arm64` `v0.4.0` `p50` / `p95` (ms) | Linux `x86_64` `v0.4.0` `p50` / `p95` (ms) |
 | :--- | ---: | ---: | :---: | :--- | :---: | :---: |
-| `mnai diagnostics` (1,250 JSONL lines, 4 unique groups) | `497,996 B` | `7,009 B` (`7,614 B` JSON) | **`98.59%`** | `100%` exact `--expand --raw --sha256` round-trip | `7.10` / `8.47` | `17.38` / `18.98` |
-| `mnai diagnostics --expand --raw --sha256` | `7,009 B` | `497,996 B` | *(lossless restore)* | SHA-256 byte-exact match (`true`) | `8.52` / `9.37` | `22.37` / `27.90` |
-| `mnai sanitizer` (multi-frame ASan + shadow dump) | `6,469 B` | `628 B` | **`90.29%`** | **`0` host-path segments remaining** | `2.13` / `2.53` | `1.73` / `1.99` |
+| `mnai diagnostics` (1,250 JSONL lines, 4 unique groups) | `497,996 B` | `7,009 B` (`7,614 B` JSON) | **`98.59%`** | `100%` exact `--expand --raw --sha256` round-trip | `7.10` / `8.47` | `17.98` / `18.67` |
+| `mnai diagnostics --expand --raw --sha256` | `7,009 B` | `497,996 B` | *(lossless restore)* | SHA-256 byte-exact match (`true`) | `8.52` / `9.37` | `22.97` / `23.76` |
+| `mnai sanitizer` (multi-frame ASan + shadow dump) | `6,469 B` | `628 B` | **`90.29%`** | **`0` host-path segments remaining** | `2.13` / `2.53` | `1.72` / `2.00` |
 
 ---
 
 ## B6 — Multi-Hunk `diff`, `stage`, `checkpoint`, & Format 1B
 
-| Workload | Payload / Scope | Output / Throughput | macOS `arm64` `v0.4.0` `p50` / `p95` (ms) | Linux `x86_64` `v0.3.0` `p50` / `p95` (ms) |
+| Workload | Payload / Scope | Output / Throughput | macOS `arm64` `v0.4.0` `p50` / `p95` (ms) | Linux `x86_64` `v0.4.0` `p50` / `p95` (ms) |
 | :--- | :--- | :--- | :---: | :---: |
-| `mnai diff --compare` (8 scattered hunks) | `531,690 B` C file | `1,903 B` (**`99.64%`** smaller than raw; `diff -u` is `5,173 B`) | `9.44` / `10.10` | `22.89` / `25.08` |
-| `mnai stage --from-file` + `mnai diff` (replay verified) | `531,690 B` (`8` hunks) | `verified_replay: true`, live file untouched (`stage` `18.51` ms / `diff` `14.97` ms) | `14.97` / `15.49` | `44.11` / `46.94` |
-| `mnai checkpoint --workspace` (double-scan) | `500` files | Deterministic SHA-256 workspace manifest | `26.80` / `28.67` | `33.54` / `38.48` |
-| Format 1B `mnai fold` (`4 MiB`, SHA-256 verified) | `4,187,035 B` | **`135.5 MiB/s`** macOS · **`45.2 MiB/s`** Linux | `29.47` / `34.94` | `88.39` / `99.68` |
-| Format 1B `mnai unfold` (`4 MiB`, SHA-256 verified) | `4,187,035 B` | **`208.8 MiB/s`** macOS · **`66.7 MiB/s`** Linux | `19.12` / `21.35` | `59.91` / `64.33` |
+| `mnai diff --compare` (8 scattered hunks) | `531,690 B` C file | `1,903 B` (**`99.64%`** smaller than raw; `diff -u` is `5,173 B`) | `9.44` / `10.10` | `23.77` / `25.10` |
+| `mnai stage --from-file` + `mnai diff` (replay verified) | `531,690 B` (`8` hunks) | `verified_replay: true`, live file untouched (`stage` `18.51` ms / `diff` `14.97` ms macOS; `55.27` / `47.19` ms Linux) | `14.97` / `15.49` | `47.19` / `48.53` |
+| `mnai checkpoint --workspace` (double-scan) | `500` files | Deterministic SHA-256 workspace manifest | `26.80` / `28.67` | `34.17` / `36.53` |
+| Format 1B `mnai fold` (`4 MiB`, SHA-256 verified) | `4,187,035 B` | **`135.5 MiB/s`** macOS · **`45.1 MiB/s`** Linux | `29.47` / `34.94` | `88.47` / `91.78` |
+| Format 1B `mnai unfold` (`4 MiB`, SHA-256 verified) | `4,187,035 B` | **`208.8 MiB/s`** macOS · **`72.9 MiB/s`** Linux | `19.12` / `21.35` | `54.81` / `58.00` |
 
 ---
 
@@ -113,7 +111,7 @@ Workspace: `29` non-secret files (`13,889,849 B`) plus inline secret fixtures an
 
 Every check passed **`100%`** with **`0` leaked secret bytes** (compared against raw `cat`/`grep`/`jq`, which expose secret filenames, inline PEM/token bodies, and unredacted CSV columns unless externally wrapped):
 
-| Security / Integrity Check | macOS `arm64` (`v0.4.0`) | Linux `x86_64` (`v0.3.0`) |
+| Security / Integrity Check | macOS `arm64` (`v0.4.0`) | Linux `x86_64` (`v0.4.0`) |
 | :--- | :---: | :---: |
 | Canonical 20 secret filenames blocked on `read` | `20/20` | `20/20` |
 | Canonical 20 secret filenames excluded from `list` | `20/20` | `20/20` |
@@ -124,7 +122,7 @@ Every check passed **`100%`** with **`0` leaked secret bytes** (compared against
 | Symlink escape blocked (`rc=2`) | `PASS` | `PASS` |
 | Stale search cursor after workspace mutation blocked (`rc=2`) | `PASS` | `PASS` |
 | Stale stage revision after live-file drift blocked (`ERR_STALE_REVISION`) | `PASS` | `PASS` |
-| Pre-stage `--expected-base-sha256` drift blocked (`ERR_STALE_REVISION`, `v0.4.0`) | `PASS` | *(new in `v0.4.0`)* |
+| Pre-stage `--expected-base-sha256` drift blocked (`ERR_STALE_REVISION`, `v0.4.0`) | `PASS` | `PASS` |
 | **Total leaked secret bytes** | **`0`** | **`0`** |
 
 ---
@@ -139,7 +137,7 @@ Tier 2 evaluates **standalone `mnai v0.4.0` MCP (`B_mnai_mcp`, zero shell)** hea
 
 | Artifact / Runtime | Value / Observed Version | SHA-256 (first 16 hex) |
 | :--- | :--- | :--- |
-| Tested `mnai` binary (Tier 1 & Tier 2) | `mnai v0.4.0` (`darwin-arm64`, `224,024 B`; `mnai.c` `66e6953b...`, `mnai.h` `2051a05f...`) | `bcb6d2f84c54999c...` |
+| Tested `mnai` binary (Tier 1 & Tier 2) | `mnai v0.4.0` (`darwin-arm64`, `224,024 B`; compiled binary identical across `mnai.c` `66e6953b...` and release `a7d79111...` POSIX `#ifndef _WIN32` guard; `mnai.h` `2051a05f...`) | `bcb6d2f84c54999c...` |
 | Frozen `N=10` manifest (`frozen_manifest_v0.4.0.json`) | `schema: mnai.bench.tier2.manifest.v2` (`frozen 2026-12-17T20:58:57Z`, seed `20260400`) | `d9d102b8ead7f721...` |
 | Runner (`run_tier2.py`) & `host_env.py` | Python 3 stdlib, seeded cyclic arm rotation, zero `--dangerously-skip-permissions` | `bad16cb740859a3a...` / `9cc02f07e53698d8...` |
 | Unified `N=10` summary (`summary_v0.4.0_n10.json`) | `420` trials (`pooling: per_suite_per_provider_only_no_heterogeneous_pooling`) | `cd362cde8732ddbd...` |
