@@ -18,17 +18,18 @@ Numeric CLI arguments (`--start-line`, `--end-line`, `--context`, `--limit`, `--
 
 ---
 
-## Hard Limits (`v0.2.0`)
+## Hard Limits (`v0.3.0`)
 
 | Limit | Value | Applies To |
 | :--- | :--- | :--- |
 | Maximum relative path length | `255` bytes (`MNAI_MAX_PATH_LEN`) | All workspace path checks; encoded `.mnai-stage/` leaf also `<= 255` bytes |
 | Maximum read / slice / query output cap | `64 KiB` (`65,536` bytes, `MNAI_MAX_READ_BYTES`) | Raw selected bytes in `read`, `code-slice`, `transcript-slice`; output cap for `query` and batched `workspace_read`/`workspace_query` |
-| Maximum stage proposal & diff base/target size | `1 MiB` (`1,048,576` bytes, `MNAI_MAX_REVIEW_BYTES`) | `stage` (inline or `--from-file`), `diff`, `diff --compare` (over MCP stdio, inline `content` is bounded by the `64 KiB` request frame) |
+| Maximum stage proposal & diff base/target size | `1 MiB` (`1,048,576` bytes, `MNAI_MAX_REVIEW_BYTES`) | `stage` (inline or `--from-file`), `diff`, `diff --compare` (over MCP stdio, full `content` is bounded by the `64 KiB` request frame; `edits[]` patches apply up to 64 edits on bases up to `1 MiB`; inline `--include-diff` diff output is capped at `32 KiB`) |
 | Maximum structured query / diagnostics / sanitizer input | `4 MiB` (`4,194,304` bytes, `MNAI_MAX_DIAG_BYTES`) / `65,536` lines (`MNAI_MAX_DIAG_LINES`) | `query`, `diagnostics`, `sanitizer` |
 | Maximum ranged read / search / list file size | `16 MiB` (`16,777,216` bytes, `MNAI_MAX_SEARCH_BYTES`) | `read --start-line/--end-line`, `code-slice`, `transcript-slice`, `search`, `list` |
 | Maximum single line length in stream search | `2 MiB` (`2,097,152` bytes) | `search` (`grep`); files with longer lines are counted in `skipped_files` |
-| Maximum search pattern length / batch items | `256` bytes / `16` items (`MNAI_MAX_BATCH_ITEMS`) | `search --pattern` (`patterns[]`), `workspace_read` `reads[]`, `workspace_query` `queries[]` |
+| Maximum search pattern length / batch items | `256` bytes / `16` items (`MNAI_MAX_BATCH_ITEMS`) | `search --pattern` (`patterns[]`), `guard --json` / `workspace_guard_scan` (`paths[]`), `workspace_read` `reads[]`, `workspace_query` `queries[]` |
+| Maximum atomic stage patch entries | `64` items | `workspace_stage_edit` `edits[]` (line-range or single-match `old_text`/`new_text`) |
 | Maximum search context lines | `20` lines (`MNAI_MAX_CONTEXT_LINES`) | `search --context` / `-C` / `context_lines` |
 | Maximum directory depth / file count | `16` levels / `4,096` files | `search`, `list`, `checkpoint --workspace` |
 | Page sizes | Up to `64` hits or `64 KiB` (`search`), `128` entries (`list`), up to `200` rows (`query`) | Snapshot-bound cursor pagination (`search`, `list`) and `--limit`/`--offset` (`query`) |
@@ -80,17 +81,18 @@ mnai list [PATH] [--cursor CURSOR]
 Stream-search UTF-8 workspace files line by line for one or up to 16 exact literal substrings (not regex), redacting file contents **before** matching.
 
 ```text
-mnai search PATTERN [PATH] [--compact] [--count-only] [--context N] [--pattern P2 ...] [--cursor CURSOR]
-mnai grep PATTERN [PATH] [--compact] [--count-only] [-C N] [--pattern P2 ...] [--cursor CURSOR]
+mnai search PATTERN [PATH] [--compact] [--count-only] [--include-total-count] [--context N] [--pattern P2 ...] [--cursor CURSOR]
+mnai grep PATTERN [PATH] [--compact] [--count-only] [--include-total-count] [-C N] [--pattern P2 ...] [--cursor CURSOR]
 ```
 
 - **`PATTERN` / `--pattern P`**: 1–256 byte literal string(s) (up to 16 total). Rejected if any pattern contains a recognized secret prefix.
 - **`PATH`** (optional): Workspace-relative directory or single regular file (forward slashes).
 - **`--compact`**: Groups matches by file under `files: [{"path": "...", "hits": [{"line": N, "snippet": "..."}]}]` instead of flat `hits`.
 - **`--count-only`**: Returns `total_matches` and per-file `counts` without hit snippets.
+- **`--include-total-count`**: Emits exact per-file `file_counts: [{"path": "...", "matches": N}]` alongside page-1 hit snippets (eliminating a separate `--count-only` pass).
 - **`--context N` / `-C N`**: Attaches up to `N` (`0..20`) redacted lines before and after each match (`before` / `after` arrays).
 - **`--cursor CURSOR`**: Continuation token from `next_cursor`. Reuse the exact same pattern(s), flags, and `PATH`; if represented paths, scanned file digests, or coverage counts changed since page 1, `search` fails closed (exit `2`, `DENY`).
-- Up to `64` matching lines or `64 KiB` of output per page. Always check `has_more` and `complete` on the final page. Binary files (NUL bytes), invalid UTF-8, files > 16 MiB, or lines > 2 MiB are counted in `skipped_files`.
+- Up to `64` matching lines or `64 KiB` of output per page. Every page reports exact workspace-wide `total_matches`, `matched_files`, and `scan_complete` (`true` when all eligible files were scanned with zero omissions), while preserving `complete` (`scan_complete && !has_more`) and `has_more` (with a `hint` on paginated responses confirming when `total_matches` is already exact). Binary files (NUL bytes), invalid UTF-8, files > 16 MiB, or lines > 2 MiB are counted in `skipped_files`.
 - **Errors:** Exits `2` (`ERR_ARGS`, `DENY`, or silent exit `2` on bad flags).
 
 ---
@@ -216,15 +218,17 @@ mnai reduce-trace [FILE | --stdin]
 Propose a UTF-8 file edit (up to `1 MiB`) under `.mnai-stage/` without modifying the live file.
 
 ```text
-mnai stage [--dry-run] PATH CONTENT
-mnai stage [--dry-run] PATH --from-file FILE
+mnai stage [--dry-run] [--include-diff] [--checkpoint] PATH CONTENT
+mnai stage [--dry-run] [--include-diff] [--checkpoint] PATH --from-file FILE
 ```
 
 - **`--dry-run`**: Validates path, base file, content, size, secrets, and inode uniqueness, prints JSON (`"staged": false, "dry_run": true`), and writes nothing to disk.
+- **`--include-diff`**: Re-verifies the live file on disk after staging (`live_untouched: true`, `live_sha256`) and embeds a replay-verified compact `diff` object (`changed`, `hunk_count`, `verified_replay`, `eol_changed`, `live_sha256`, `staged_sha256`, `edits[]`, capped at `32 KiB`).
+- **`--checkpoint`**: Immediately runs a verified double-scan workspace checkpoint after staging (not permitted with `--dry-run`), writing `.mnai-stage/checkpoint.json` and embedding `checkpoint_recorded`, `checkpoint_path`, `checkpoint_sha256`, `staged_count`, and the full `checkpoint` summary object in the same JSON response.
 - **`--from-file FILE`**: Loads proposal bytes (up to `1 MiB`) from a workspace-relative regular file instead of an inline CLI argument.
 - **`PATH`**: Forward-slash relative path, valid UTF-8, encoded stage leaf `<= 255` bytes.
 - **`CONTENT`**: UTF-8 text without NUL bytes, `<= 1 MiB`, no secret prefixes. Existing live base file (if present) must also be valid NUL-free UTF-8 `<= 1 MiB`.
-- **JSON output:** `status`, `path`, `staged`, `dry_run`, `bytes`, `sha256`, `base_present`, `base_sha256` (hex or `null`), `proposal_sha256`.
+- **JSON output:** `status`, `path`, `staged`, `dry_run`, `bytes`, `sha256`, `base_present`, `base_sha256` (hex or `null`), `proposal_sha256` (plus `live_untouched`, `live_sha256`, `diff`, and `checkpoint_recorded`/`checkpoint` when `--include-diff` / `--checkpoint` are supplied).
 - **Errors (exit `2`):** `ERR_ARGS`, `ERR_REVIEW_SIZE_LIMIT`, `ERR_BASE_UNAVAILABLE`, `ERR_STALE_REVISION`, `ERR_INVALID_PROPOSAL`, or `DENY`.
 
 ---
@@ -278,20 +282,21 @@ mnai checkpoint TEXT [OUTFILE]
 
 ### `guard`
 
-Stream-scan a workspace path and file contents (up to `0x3FFFFFFF` bytes in `64 KiB` overlapping chunks) for denied paths or secret prefixes.
+Stream-scan one or up to 16 workspace paths and file contents (up to `0x3FFFFFFF` bytes each in `64 KiB` overlapping chunks) for denied paths or secret prefixes.
 
 ```text
-mnai guard [--json] PATH
+mnai guard [--json] PATH [PATH2 ...]
 ```
 
-*(`--json`, when used, must precede `PATH`.)*
+*(`--json`, when used, must precede `PATH`; passing multiple paths requires `--json` and accepts up to `16` paths.)*
 
-- **Plain mode:** Prints `CLEAN` (exit `0`) or `BLOCKED` (exit `2`); prints `ERR_NOT_FOUND` to stderr (exit `1`) if missing/unreadable.
-- **`--json` mode:**
+- **Plain mode (single `PATH`):** Prints `CLEAN` (exit `0`) or `BLOCKED` (exit `2`); prints `ERR_NOT_FOUND` to stderr (exit `1`) if missing/unreadable.
+- **`--json` mode (single `PATH`):**
   - Clean file (exit `0`): `{"status":"ALLOW","verdict":"CLEAN","clean":true,"path":"...","sha256":"..."}`
   - Secret in content (exit `2`): `{"status":"BLOCKED","verdict":"BLOCKED","clean":false,"reason":"secret_detected","secret_kinds":[...],"path":"...","sha256":"..."}`
   - Denied path (exit `2`): `{"status":"BLOCKED","verdict":"BLOCKED","clean":false,"reason":"denied_path","path":"..."}` — if `PATH` itself contains a recognized secret prefix, `"path"` is emitted as `"[REDACTED]"`.
   - Path escape, internal `.git`/`.mnai-stage` path, or symlink: exits `2` with no JSON output. Missing/unreadable file: exits `1` with no JSON output.
+- **`--json` batch mode (`2..16` paths):** Emits `{"status":"ALLOW"|"BLOCKED","batch":true,"count":N,"clean_count":C,"blocked_count":B,"error_count":E,"results":[...]}` with one per-path verdict object per entry (exits `0` if all paths are clean, `2` if any path is blocked, or `1` if errors occurred without blocks).
 
 ---
 
@@ -360,6 +365,6 @@ mnai decode INFILE [OUTFILE]
 | `mnai mcp-tools` (`mcp_tools`) | Prints JSON object `{"jsonrpc":"2.0","tools":["workspace_read","workspace_search","workspace_list","workspace_query","workspace_diff","workspace_guard_scan","workspace_diagnostics","workspace_sanitizer","workspace_stage_edit","workspace_checkpoint"]}` and exits `0` |
 | `mnai mcp-serve` (`mcp_serve`) | Runs the newline-delimited JSON-RPC 2.0 stdio MCP server (see [MCP Bridge Guide](https://github.com/jamese24/mnai/wiki/MCP-Bridge-Guide)) |
 | `mnai selftest` | Runs built-in SHA-256, 64-state gate, path/secret/JSON/query/diagnostics/sanitizer/budget, Format 1B, and POSIX workspace op checks |
-| `mnai version` / `--version` | Prints `mnai 0.2.0` and exits `0` |
+| `mnai version` / `--version` | Prints `mnai 0.3.0` and exits `0` |
 | `mnai help` / `--help` / `-h` | Prints a brief built-in summary and exits `0` |
 | `plan`, `stepback`, `session`, `compact-hook` (`compact_hook`) | **Reserved** — prints `UNSUPPORTED_COMMAND` to stderr and exits `2` |

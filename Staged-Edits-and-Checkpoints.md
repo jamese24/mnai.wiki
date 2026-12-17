@@ -27,14 +27,15 @@ All staging artifacts and workspace checkpoints live under a single internal dir
 
 The locked commit protocol works as follows:
 
-1. **Preview first (`--dry-run`):** `mnai stage --dry-run PATH CONTENT` (or `--from-file FILE`) validates the path, UTF-8 encoding, `1 MiB` proposal limit, `1 MiB` NUL-free UTF-8 base-file limit, secret-prefix check, and inode uniqueness, returning `base_present`, `base_sha256`, and `proposal_sha256` without creating `.mnai-stage/`. *(Over MCP stdio, inline `content` is additionally bounded by the `64 KiB` JSON-RPC request frame; use CLI `stage --from-file` for larger proposals up to `1 MiB`.)*
-2. **Hardlink / case-alias guard:** Before committing, `mnai` checks whether another already-staged target resolves to the same underlying file identity (`st_dev`/`st_ino` on POSIX, volume serial + file index on Windows) under a different path spelling. If so, it rejects with `ERR_STALE_REVISION`.
-3. **Immutable sidecar bound to `(path, proposal_sha256)`:** Each staged proposal writes `r_<sha256(path)>_<proposal_sha256>.rev` pinning the observed `base_sha256` (or `absent`).
+1. **Preview first (`--dry-run`):** `mnai stage --dry-run PATH CONTENT` (or `--from-file FILE`, or MCP `workspace_stage_edit` with `edits[]` and `dry_run: true`) validates the path, UTF-8 encoding, `1 MiB` proposal limit, `1 MiB` NUL-free UTF-8 base-file limit, secret-prefix check, and inode uniqueness, returning `base_present`, `base_sha256`, and `proposal_sha256` without creating `.mnai-stage/`. *(Over MCP stdio, `edits[]` accepts up to `64` line-range `{start_line, end_line, replacement}` or single-match `{old_text, new_text}` patches against bases up to `1 MiB` within the `64 KiB` request frame, rejecting secret-path targets before reading or matching so `old_text` cannot act as an oracle on denied files. Full-file proposals larger than `64 KiB` up to `1 MiB` can be staged via CLI `stage --from-file`.)*
+2. **Optional atomic diff & checkpoint (`--include-diff` / `--checkpoint`):** Passing `--include-diff` (MCP `include_diff: true`) re-verifies the live file on disk after staging (`live_untouched: true`, `live_sha256`) and embeds a replay-verified compact `diff` object (capped at `32 KiB`). Adding `--checkpoint` (MCP `checkpoint: true`, with `dry_run: false`) immediately runs the double-scan workspace checkpoint and writes `.mnai-stage/checkpoint.json` in the same call.
+3. **Hardlink / case-alias guard:** Before committing, `mnai` checks whether another already-staged target resolves to the same underlying file identity (`st_dev`/`st_ino` on POSIX, volume serial + file index on Windows) under a different path spelling. If so, it rejects with `ERR_STALE_REVISION`.
+4. **Immutable sidecar bound to `(path, proposal_sha256)`:** Each staged proposal writes `r_<sha256(path)>_<proposal_sha256>.rev` pinning the observed `base_sha256` (or `absent`).
    - Repeating the **same** proposal bytes after the live file has changed fails with `ERR_STALE_REVISION` because the existing `.rev` sidecar binds that proposal to the old base hash.
    - Staging **new** proposal bytes creates a new `.rev` sidecar bound to the current live base hash and atomically replaces the `.stg` file.
-4. **Recovery & housekeeping:** `.rev` sidecars are immutable and accumulate over time. If a live file intentionally changed and you want to clear stale proposals or re-stage identical bytes against the new base, remove the old sidecar/stage files (or `rm -rf .mnai-stage`) and stage fresh.
-5. **Legacy proposals without a `.rev` sidecar** are rejected with `ERR_INVALID_PROPOSAL` and require a fresh stage/review.
-6. **Keep `.mnai-stage/` private:** Do not commit `.mnai-stage/` or publish revision sidecars, as they contain hashes of local workspace paths and file contents.
+5. **Recovery & housekeeping:** `.rev` sidecars are immutable and accumulate over time. If a live file intentionally changed and you want to clear stale proposals or re-stage identical bytes against the new base, remove the old sidecar/stage files (or `rm -rf .mnai-stage`) and stage fresh.
+6. **Legacy proposals without a `.rev` sidecar** are rejected with `ERR_INVALID_PROPOSAL` and require a fresh stage/review.
+7. **Keep `.mnai-stage/` private:** Do not commit `.mnai-stage/` or publish revision sidecars, as they contain hashes of local workspace paths and file contents.
 
 > **`mnai` never overwrites live files.** After reviewing `mnai diff PATH` and verifying `base_sha256`, `proposal_sha256`, and `eol_changed`, apply the approved `.mnai-stage/s_*.stg` file externally (or discard `.mnai-stage/`).
 
@@ -68,7 +69,7 @@ Both `search` (up to `64` hits or `64 KiB` output per page) and `list` (`128` en
 
 ### Interpreting Coverage Fields
 
-Never treat `"count": 0` as proof that a string is absent across the entire directory unless **`"complete": true`** and **`"has_more": false`** — and note that intentionally excluded entries (`.git`, `.mnai-stage`, and the 20 canonical secret filenames) do not clear `complete: true`:
+Never treat `"count": 0` as proof that a string is absent across the entire directory unless **`"scan_complete": true`** (and **`"complete": true`**, **`"has_more": false`** when expecting all hits on one page) — and note that intentionally excluded entries (`.git`, `.mnai-stage`, and the 20 canonical secret filenames) do not clear `scan_complete: true` or `complete: true`:
 
 | Field | Meaning |
 | :--- | :--- |
@@ -77,7 +78,9 @@ Never treat `"count": 0` as proof that a string is absent across the entire dire
 | `depth_omissions` | Directories skipped because nesting exceeded `16` levels |
 | `limit_omissions` | Entries skipped because the `4,096`-file cap was reached |
 | `unavailable_entries` | Symlinks, denied/long/invalid-UTF-8/secret-prefixed paths, non-regular entries, or unreadable directories |
-| `complete` | `true` only when all omission counters above are `0` **and** `has_more` is `false` (covers the eligible, redacted search scope) |
+| `total_matches` / `matched_files` | (`search`) Exact total matching lines and matching files across the entire scanned scope, returned directly on page 1 (add `--include-total-count` / `include_total_count: true` for per-file `file_counts[]`) |
+| `scan_complete` | (`search`) `true` when all omission counters above are `0` — even on page 1 when `has_more` is `true`, proving `total_matches` and `matched_files` are exact without paging further |
+| `complete` | `true` only when all omission counters above are `0` **and** `has_more` is `false` (every matching hit or entry has been returned) |
 
 ---
 

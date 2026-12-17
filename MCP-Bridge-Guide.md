@@ -40,9 +40,9 @@ Returns fixed `2025-11-25` protocol metadata along with concise agent `instructi
   "result": {
     "protocolVersion": "2025-11-25",
     "supportedVersions": ["2025-11-25"],
-    "serverInfo": {"name": "mnai", "version": "0.2.0"},
+    "serverInfo": {"name": "mnai", "version": "0.3.0"},
     "capabilities": {"tools": {}},
-    "instructions": "Use workspace_list to orient, workspace_read(reads[]) to batch up to 16 slices, workspace_search(patterns[],count_only,context_lines) to scan, workspace_query for CSV/JSON/JSONL, workspace_diff for hunks, and workspace_diagnostics/workspace_sanitizer for logs. Relative paths only."
+    "instructions": "Batch multi-file calls: workspace_read(reads[]), workspace_query(queries[]), workspace_search(patterns[]), workspace_guard_scan(paths[]). Use workspace_diagnostics for build JSONL, workspace_sanitizer for ASan/UBSan logs, workspace_diff for hunks, and workspace_stage_edit(edits[],include_diff:true,checkpoint:true) for atomic staging. Relative paths only."
   }
 }
 ```
@@ -103,19 +103,19 @@ Default response envelope (`CallToolResult`, where `content[0].text` is the exac
 | Tool Name | Available In | Required Arguments | Optional Arguments | Behavior |
 | :--- | :--- | :--- | :--- | :--- |
 | `workspace_read` | All modes | `path` **or** `reads[]` (1–16 items) | `start_line` (`>=1`), `end_line` (`>=1`) | Read strict UTF-8 file (up to 64 KiB full, or 16 MiB ranged slice) or batch up to 16 slices under a shared 64 KiB cap; content-redacted + `secret_kinds`/`redacted_lines` + SHA-256 |
-| `workspace_search` | All modes | `pattern` **or** `patterns[]` (1–16) | `path`, `cursor`, `compact` (bool, default `true`), `count_only` (bool), `context_lines` (`0..20`) | Stream-search UTF-8 files (up to 16 MiB), up to 64 hits or 64 KiB/page, snapshot-bound cursor + omission stats |
+| `workspace_search` | All modes | `pattern` **or** `patterns[]` (1–16) | `path`, `cursor`, `compact` (bool, default `true`), `count_only` (bool), `include_total_count` (bool), `context_lines` (`0..20`) | Stream-search UTF-8 files (up to 16 MiB), up to 64 hits or 64 KiB/page; returns exact `total_matches`, `matched_files`, and `scan_complete` on page 1 (plus `file_counts[]` with `include_total_count: true`) and snapshot-bound cursor |
 | `workspace_list` | All modes | *(none; `arguments` optional)* | `path`, `cursor` | Sorted file inventory (128 entries/page) with bytes, lines, UTF-8 flag, SHA-256 |
 | `workspace_query` | All modes | `path` **or** `queries[]` (1–16) | `format`, `delimiter`, `has_header`, `headers[]`, `array_path`, `filters[]`, `group_by`, `select[]`, `limit` (`0..200`), `offset`, `count_only`, `schema_only` | Deterministically query CSV/TSV/DSV, JSON, or JSONL up to 4 MiB under a 64 KiB cap with pre-filter secret redaction and SHA-256 provenance |
 | `workspace_diff` | All modes | `path` | `target_path`, `base`, `target`, `max_bytes`, `compact` (bool) | Secret-redacted multi-hunk unified review diff or SHA-256-verified compact edit review against `.mnai-stage/` proposal, `target_path`, or inline `base`/`target` |
-| `workspace_guard_scan` | All modes | `path` | *(none)* | Stream-scan path/content for denied paths or secret prefixes (`secret_kinds` + SHA-256). Returns normal tool result with `"status":"BLOCKED"` on secret file content or denied path; if `path` itself contains a secret prefix, the bridge gate blocks the frame with `-32001 DENY` |
+| `workspace_guard_scan` | All modes | `path` **or** `paths[]` (1–16) | *(none)* | Stream-scan one or up to 16 paths for denied paths or secret prefixes (`secret_kinds` + SHA-256). Returns normal tool result with `"status":"BLOCKED"` on secret file content or denied path; if a requested path itself contains a secret prefix, the bridge gate blocks the frame with `-32001 DENY` |
 | `workspace_diagnostics` | All modes | `path` **or** `source` | `action` (`"summarize"` or `"expand"`), `expected_sha256` | Losslessly deduplicate JSONL compiler diagnostics (`diagnostic-lines-v1`) or expand & verify raw bytes against `expected_sha256` |
 | `workspace_sanitizer` | All modes | `path` **or** `source` | *(none)* | Reduce ASan/UBSan/TSan/LSan crash traces to error kind, fault op, and compact stack frames with absolute host paths stripped |
-| `workspace_stage_edit` | Default (`dry_run: true` only) & `--allow-stage` | `path`, `content`, `dry_run` (bool) | *(none)* | Preview (`dry_run: true`) or stage (`dry_run: false`) UTF-8 edit under `.mnai-stage/` (live file untouched) |
+| `workspace_stage_edit` | Default (`dry_run: true` only) & `--allow-stage` | `path`, `dry_run` (bool), and either `content` **or** `edits[]` (1–64 items) | `include_diff` (bool), `checkpoint` (bool) | Preview (`dry_run: true`) or stage (`dry_run: false`) UTF-8 edit under `.mnai-stage/` (live file untouched) using full `content` or compact `edits[]` (`{start_line, end_line, replacement}` or single-match `{old_text, new_text}`); setting `include_diff: true` and `checkpoint: true` atomically returns replay-verified diff + `live_untouched: true` + `.mnai-stage/checkpoint.json` in one call |
 | `workspace_checkpoint` | Default & `--allow-stage` | *(none; `arguments` optional)* | *(none)* | Double-scan full workspace + staged proposals and write `.mnai-stage/checkpoint.json` (any workspace symlink fails with `-32002 INCOMPLETE_OR_UNSTABLE_CHECKPOINT`) |
 
 **Unadvertised parser aliases:** For compatibility, the parser also accepts `query` or `pat` in place of `pattern` on `workspace_search` (only one per call) and `session_checkpoint` in place of `workspace_checkpoint`. Clients validating against `tools/list` schemas should use the advertised names (`pattern`, `workspace_checkpoint`).
 
-> **Note on `workspace_stage_edit` payload size over stdio:** Because every **inbound** MCP request line is bounded by `64 KiB` (`65,536` bytes total including JSON wrapper and escaping), edits staged through `mcp-serve` must fit within a `64 KiB` request frame. Larger proposals (up to `1 MiB`) can be staged via the CLI `mnai stage PATH --from-file FILE`.
+> **Note on `workspace_stage_edit` payload size over stdio:** Because every **inbound** MCP request line is bounded by `64 KiB` (`65,536` bytes total including JSON wrapper and escaping), use compact `edits[]` patches (`{start_line, end_line, replacement}` or single-match `{old_text, new_text}`) when patching larger existing files (up to `1 MiB` live base) without re-sending the whole file body. For full-file replacement proposals larger than the `64 KiB` request frame (up to `1 MiB`), use the CLI `mnai stage PATH --from-file FILE`.
 
 ---
 
@@ -185,7 +185,7 @@ To permit staged proposals in `.mnai-stage/` (still leaving live files untouched
 ## Getting Best Performance (Batching & Strict Zero-Shell Mode)
 
 - **Strip redundant built-in shell/file tools when your host supports it:** Hiding built-in tools from the model prompt (for example, Claude Code with `--tools "" --strict-mcp-config`) avoids re-sending unused built-in tool schemas on every turn while enforcing a strict zero-shell boundary—see [Benchmarks](https://github.com/jamese24/mnai/wiki/Benchmarks) for the measured `NC` control delta.
-- **Hint batching & reducers in your agent prompt:** Adding a brief system hint—*"Prefer `workspace_read(reads=[...])`, `workspace_query(queries=[...])`, and `workspace_search(patterns=[...], count_only=true)` to inspect multiple files/slices in one call, and use `workspace_diagnostics` / `workspace_sanitizer` for compiler and sanitizer logs"*—cuts multi-turn round trips and repeated prompt overhead.
+- **Batch multi-file calls & use atomic staging:** `v0.3.0`'s `initialize.instructions` automatically guides agents to batch `workspace_read(reads=[...])`, `workspace_query(queries=[...])`, `workspace_search(patterns=[...], include_total_count=true)`, and `workspace_guard_scan(paths=[...])`, use `workspace_diagnostics` / `workspace_sanitizer` for build and crash logs, and combine staging + diff + checkpoint into a single `workspace_stage_edit(edits=[...], dry_run=false, include_diff=true, checkpoint=true)` call.
 
 ---
 

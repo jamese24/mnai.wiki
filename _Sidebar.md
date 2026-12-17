@@ -16,5 +16,6 @@
 - [Repository](https://github.com/jamese24/mnai)
 - [Releases](https://github.com/jamese24/mnai/releases)
 - [README.md](https://github.com/jamese24/mnai/blob/main/README.md)
+- [SECURITY.md](https://github.com/jamese24/mnai/blob/main/SECURITY.md)
 - [FORMAT_SPEC.md](https://github.com/jamese24/mnai/blob/main/FORMAT_SPEC.md)
 - [LICENSE](https://github.com/jamese24/mnai/blob/main/LICENSE)

@@ -1,6 +1,6 @@
 # Security Boundaries, Design & Origin
 
-This page explains what `mnai` enforces, what it explicitly does **not** protect against, how `v0.2.0` is constructed and validated, and how licensing and review work.
+This page explains what `mnai` enforces, what it explicitly does **not** protect against, how `v0.3.0` is constructed and validated, and how licensing and review work.
 
 ---
 
@@ -55,8 +55,8 @@ How each command responds when a secret pattern is encountered:
 | `diff` / `workspace_diff` | Redacts live base **file contents** before rendering hunks or compact edit reviews; sets `"redacted": true` (`secret_kinds`, `redacted_lines`) and `"masked_change": true` if raw bytes differ beneath identical redacted text |
 | `diagnostics` / `workspace_diagnostics` | Rejects secret-bearing input or unescaped JSON strings (`ERR_DIAG` / `-32001 DENY`) |
 | `sanitizer` / `workspace_sanitizer` | Rejects secret-bearing traces (`ERR_SANITIZER` / `-32001 DENY`) and strips absolute POSIX, Windows drive, and UNC host paths from all output fields |
-| `guard` / `workspace_guard_scan` | Streams files in 64 KiB chunks (handling tokens that straddle chunk boundaries); returns `BLOCKED` (CLI exit `2`, `"reason": "secret_detected"` with `secret_kinds`, or `"denied_path"`); in CLI `guard --json`, a requested `PATH` containing a secret prefix is emitted as `"path": "[REDACTED]"` |
-| `stage` / `workspace_stage_edit` | Rejects proposals whose content contains secret prefixes (`DENY`) |
+| `guard` / `workspace_guard_scan` | Streams files in 64 KiB chunks (handling tokens that straddle chunk boundaries); supports batching up to 16 paths (`--json PATH1 [...]` or MCP `paths[]`); returns `BLOCKED` (CLI exit `2`, `"reason": "secret_detected"` with `secret_kinds`, or `"denied_path"`); in CLI `guard --json`, a requested `PATH` containing a secret prefix is emitted as `"path": "[REDACTED]"` |
+| `stage` / `workspace_stage_edit` | Rejects denied/secret target paths before reading or applying `edits[]` (blocking blind `old_text` match oracles on denied files), rejects proposals whose resulting content contains secret prefixes (`DENY`), and re-verifies the live file on disk (`live_untouched: true`) when `--include-diff` / `include_diff: true` is used |
 | `fold` / text `checkpoint` | Rejects packing secret-bearing files or text (exit `1`) |
 | `unfold` / `resume` / `decode` | Refuses to emit unpacked Format 1B payloads containing recognized secret prefixes (exit `2`, zero output) |
 | `code-slice` / `transcript-slice` / `clean` | Refuses the entire file (exit `2`, zero stdout bytes; `code-slice` runs text/range/size checks before secret scanning) |
@@ -80,10 +80,10 @@ File writes (`fold`, `unfold`, staged proposals, revision sidecars, `checkpoint.
 
 ## Origin, Review Policy & Licensing
 
-- **`MN`** stands for **machine-native** (`mnai` = Machine-Native AI Toolkit; Format 1B magic bytes `4D 4E 01 00` = `"MN\x01\x00"`).
+- **What `MN` stands for:** `MN` stands for **machine-native** (`mnai` = Machine-Native AI Toolkit; Format 1B magic bytes `4D 4E 01 00` = `"MN\x01\x00"`).
 - **Origin:** The ISO C17 source bundle (`mnai.h`, `mnai.c`, `Makefile`, `FORMAT_SPEC.md`, `reference_decoder.py`, `README.md`, `LICENSE`, `NOTICE`) is generated deterministically from a machine-native specification whose compiler and specification are licensed under **Apache-2.0**. Rebuilding the shipped `darwin-arm64` binary byte-for-byte from `mnai.c` requires a matching Apple Silicon toolchain and SDK with `MACOSX_DEPLOYMENT_TARGET=12.0` and `-o mnai`.
 - **AI assistance & human review:** This project uses AI assistance. Release policy requires targeted human review for anything that cannot be automatically tested.
 - **Licensing & attribution:**
   - Source code, build files, reference decoder, and tests: **Apache License, Version 2.0** ([LICENSE](https://github.com/jamese24/mnai/blob/main/LICENSE), [NOTICE](https://github.com/jamese24/mnai/blob/main/NOTICE), `Copyright 2026 James R Everson`).
   - Format 1B container specification: **CC0-1.0 Universal** ([FORMAT_SPEC.md](https://github.com/jamese24/mnai/blob/main/FORMAT_SPEC.md)).
-- **Security disclosures:** Please report security issues minimally without posting live secrets or production data (via GitHub private vulnerability reporting once the repository is public, or a minimal issue).
+- **Security disclosures & release attestations:** Please report security vulnerabilities privately via [GitHub Private Vulnerability Reporting](https://github.com/jamese24/mnai/blob/main/SECURITY.md) (never post live secrets or production data in public issues). Starting with `v0.3.0`, releases are published under GitHub Immutable Releases with cryptographic attestations (`gh release verify`).
