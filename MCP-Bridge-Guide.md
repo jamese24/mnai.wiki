@@ -170,7 +170,7 @@ Most stdio-capable MCP clients accept a command + arguments array. Prefer `--rea
 ```json
 {
   "mcpServers": {
-    "mnai-readonly": {
+    "mnai": {
       "command": "/absolute/path/to/mnai",
       "args": ["mcp-serve", "--workspace", "/absolute/path/to/workspace", "--read-only"]
     }
@@ -184,7 +184,17 @@ To permit staged proposals in `.mnai-stage/` (still leaving live files untouched
 
 ## Getting Best Performance (Batching & Strict Zero-Shell Mode)
 
-- **Strip redundant built-in shell/file tools when your host supports it:** Hiding built-in tools from the model prompt (for example, Claude Code with `--tools "" --strict-mcp-config`) avoids re-sending unused built-in tool schemas on every turn while enforcing a strict zero-shell boundary—see [Benchmarks](https://github.com/jamese24/mnai/wiki/Benchmarks) for the measured `NC` control delta.
+- **Strip redundant built-in shell/file tools when your host supports it:** Hiding built-in tools from the model prompt avoids re-sending unused built-in tool schemas on every turn while enforcing a strict zero-shell boundary—see [Benchmarks](https://github.com/jamese24/mnai/wiki/Benchmarks) for the measured `NC` control delta.
+- **Explicitly allow `mcp__<server-name>` in headless Claude Code sessions:** Observed on a fresh Claude Code (`2.1.351`) installation, `--permission-mode bypassPermissions` in `-p` mode denied `mcp__` tool calls instead of approving them. Scope permissions explicitly to the configured server name (`mcp__mnai` for the `"mnai"` config above, or `mcp__<your-server-name>` if you choose another key) with `--allowedTools`:
+
+```sh
+claude --tools "" \
+  --mcp-config /path/to/mcp.json \
+  --strict-mcp-config \
+  --allowedTools mcp__mnai \
+  -p "Audit this workspace using the available mnai tools."
+```
+
 - **Batch multi-file calls & use atomic staging:** `v0.3.0`'s `initialize.instructions` automatically guides agents to batch `workspace_read(reads=[...])`, `workspace_query(queries=[...])`, `workspace_search(patterns=[...], include_total_count=true)`, and `workspace_guard_scan(paths=[...])`, use `workspace_diagnostics` / `workspace_sanitizer` for build and crash logs, and combine staging + diff + checkpoint into a single `workspace_stage_edit(edits=[...], dry_run=false, include_diff=true, checkpoint=true)` call.
 
 ---
