@@ -1,6 +1,6 @@
 # Security Boundaries, Design & Origin
 
-This page explains what `mnai` enforces, what it explicitly does **not** protect against, how `v0.3.0` is constructed and validated, and how licensing and review work.
+This page explains what `mnai` enforces, what it explicitly does **not** protect against, how `v0.4.0` is constructed and validated, and how licensing and review work.
 
 ---
 
@@ -56,7 +56,7 @@ How each command responds when a secret pattern is encountered:
 | `diagnostics` / `workspace_diagnostics` | Rejects secret-bearing input or unescaped JSON strings (`ERR_DIAG` / `-32001 DENY`) |
 | `sanitizer` / `workspace_sanitizer` | Rejects secret-bearing traces (`ERR_SANITIZER` / `-32001 DENY`) and strips absolute POSIX, Windows drive, and UNC host paths from all output fields |
 | `guard` / `workspace_guard_scan` | Streams files in 64 KiB chunks (handling tokens that straddle chunk boundaries); supports batching up to 16 paths (`--json PATH1 [...]` or MCP `paths[]`); returns `BLOCKED` (CLI exit `2`, `"reason": "secret_detected"` with `secret_kinds`, or `"denied_path"`); in CLI `guard --json`, a requested `PATH` containing a secret prefix is emitted as `"path": "[REDACTED]"` |
-| `stage` / `workspace_stage_edit` | Rejects denied/secret target paths before reading or applying `edits[]` (blocking blind `old_text` match oracles on denied files), rejects proposals whose resulting content contains secret prefixes (`DENY`), and re-verifies the live file on disk (`live_untouched: true`) when `--include-diff` / `include_diff: true` is used |
+| `stage` / `workspace_stage_edit` | Rejects denied/secret target paths and inline-secret live base files before checking `expected_base_sha256` or applying `edits[]` across both full-`content` and `edits[]` modes (blocking blind `old_text` and hash-confirmation oracles), enforces optional `expected_base_sha256` (`<64-hex>` or `"absent"`) pre-stage optimistic concurrency (`ERR_STALE_REVISION`), rejects proposals or boundary-assembled patches containing secret prefixes (`DENY`) before reporting stale drift, and re-verifies the live file on disk (`live_untouched: true`) under the same stage lock with automatic rollback on post-stage drift |
 | `fold` / text `checkpoint` | Rejects packing secret-bearing files or text (exit `1`) |
 | `unfold` / `resume` / `decode` | Refuses to emit unpacked Format 1B payloads containing recognized secret prefixes (exit `2`, zero output) |
 | `code-slice` / `transcript-slice` / `clean` | Refuses the entire file (exit `2`, zero stdout bytes; `code-slice` runs text/range/size checks before secret scanning) |
@@ -65,7 +65,7 @@ How each command responds when a secret pattern is encountered:
 
 ### 4. Temp-File Publication & No-Clobber Writes
 
-File writes (`fold`, `unfold`, staged proposals, revision sidecars, `checkpoint.json`) write to a sibling temporary file first, flush (`fsync` on POSIX, `FlushFileBuffers` on Windows), verify no symlink appeared at the destination, and publish via `link()` (no-clobber) or `rename()` (replace) on POSIX (mode `0600`) and `MoveFileExW` on Windows.
+File writes (`fold`, `unfold`, staged proposals, revision sidecars, `checkpoint.json`) write to a sibling temporary file first, flush (`fsync` on POSIX, `FlushFileBuffers` on Windows), verify no symlink appeared at the destination, and publish via `link()` (no-clobber) or `rename()` (replace) on POSIX (mode `0600`) and `MoveFileExW` on Windows. During `stage` commits (including optional `--checkpoint`), POSIX writes, rollbacks, and `checkpoint.json` publication are anchored directly to the `flock`-locked `.mnai-stage/` directory descriptor via `openat`/`fstatat`/`linkat`/`renameat`/`unlinkat` + directory `fsync`, and Windows holds a non-`FILE_SHARE_DELETE` directory handle alongside `.mnai-stage/.mnai-lock`.
 
 ---
 

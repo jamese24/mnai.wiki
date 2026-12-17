@@ -40,7 +40,7 @@ Returns fixed `2025-11-25` protocol metadata along with concise agent `instructi
   "result": {
     "protocolVersion": "2025-11-25",
     "supportedVersions": ["2025-11-25"],
-    "serverInfo": {"name": "mnai", "version": "0.3.0"},
+    "serverInfo": {"name": "mnai", "version": "0.4.0"},
     "capabilities": {"tools": {}},
     "instructions": "Batch multi-file calls: workspace_read(reads[]), workspace_query(queries[]), workspace_search(patterns[]), workspace_guard_scan(paths[]). Use workspace_diagnostics for build JSONL, workspace_sanitizer for ASan/UBSan logs, workspace_diff for hunks, and workspace_stage_edit(edits[],include_diff:true,checkpoint:true) for atomic staging. Relative paths only."
   }
@@ -110,7 +110,7 @@ Default response envelope (`CallToolResult`, where `content[0].text` is the exac
 | `workspace_guard_scan` | All modes | `path` **or** `paths[]` (1–16) | *(none)* | Stream-scan one or up to 16 paths for denied paths or secret prefixes (`secret_kinds` + SHA-256). Returns normal tool result with `"status":"BLOCKED"` on secret file content or denied path; if a requested path itself contains a secret prefix, the bridge gate blocks the frame with `-32001 DENY` |
 | `workspace_diagnostics` | All modes | `path` **or** `source` | `action` (`"summarize"` or `"expand"`), `expected_sha256` | Losslessly deduplicate JSONL compiler diagnostics (`diagnostic-lines-v1`) or expand & verify raw bytes against `expected_sha256` |
 | `workspace_sanitizer` | All modes | `path` **or** `source` | *(none)* | Reduce ASan/UBSan/TSan/LSan crash traces to error kind, fault op, and compact stack frames with absolute host paths stripped |
-| `workspace_stage_edit` | Default (`dry_run: true` only) & `--allow-stage` | `path`, `dry_run` (bool), and either `content` **or** `edits[]` (1–64 items) | `include_diff` (bool), `checkpoint` (bool) | Preview (`dry_run: true`) or stage (`dry_run: false`) UTF-8 edit under `.mnai-stage/` (live file untouched) using full `content` or compact `edits[]` (`{start_line, end_line, replacement}` or single-match `{old_text, new_text}`); setting `include_diff: true` and `checkpoint: true` atomically returns replay-verified diff + `live_untouched: true` + `.mnai-stage/checkpoint.json` in one call |
+| `workspace_stage_edit` | Default (`dry_run: true` only) & `--allow-stage` | `path`, `dry_run` (bool), and either `content` **or** `edits[]` (1–64 items) | `expected_base_sha256` (`<64-hex>` or `"absent"`), `include_diff` (bool), `checkpoint` (bool) | Preview (`dry_run: true`) or stage (`dry_run: false`) UTF-8 edit under `.mnai-stage/` (live file untouched) using full `content` or compact `edits[]` (`{start_line, end_line, replacement}` or single-match `{old_text, new_text}`); optional `expected_base_sha256` rejects pre-stage drift (`-32001 ERR_STALE_REVISION`) oracle-free; setting `include_diff: true` and `checkpoint: true` atomically returns replay-verified diff + `live_untouched: true` + `expected_base_checked` + `.mnai-stage/checkpoint.json` in one call |
 | `workspace_checkpoint` | Default & `--allow-stage` | *(none; `arguments` optional)* | *(none)* | Double-scan full workspace + staged proposals and write `.mnai-stage/checkpoint.json` (any workspace symlink fails with `-32002 INCOMPLETE_OR_UNSTABLE_CHECKPOINT`) |
 
 **Unadvertised parser aliases:** For compatibility, the parser also accepts `query` or `pat` in place of `pattern` on `workspace_search` (only one per call) and `session_checkpoint` in place of `workspace_checkpoint`. Clients validating against `tools/list` schemas should use the advertised names (`pattern`, `workspace_checkpoint`).
@@ -184,7 +184,7 @@ To permit staged proposals in `.mnai-stage/` (still leaving live files untouched
 
 ## Getting Best Performance (Batching & Strict Zero-Shell Mode)
 
-- **Strip redundant built-in shell/file tools when your host supports it:** Hiding built-in tools from the model prompt avoids re-sending unused built-in tool schemas on every turn while enforcing a strict zero-shell boundary—see [Benchmarks](https://github.com/jamese24/mnai/wiki/Benchmarks) for the measured `NC` control delta.
+- **Strip redundant built-in shell/file tools when your host supports it:** Hiding built-in tools from the model prompt avoids both re-sending unused built-in tool schemas on every turn and wasting retry turns on runtime hook denials while enforcing a strict zero-shell boundary—see [Benchmarks](https://github.com/jamese24/mnai/wiki/Benchmarks) for the measured `NC` control delta and cross-harness tool-stripping analysis.
 - **Explicitly allow `mcp__<server-name>` in headless Claude Code sessions:** Observed on a fresh Claude Code (`2.1.351`) installation, `--permission-mode bypassPermissions` in `-p` mode denied `mcp__` tool calls instead of approving them. Scope permissions explicitly to the configured server name (`mcp__mnai` for the `"mnai"` config above, or `mcp__<your-server-name>` if you choose another key) with `--allowedTools`:
 
 ```sh
@@ -195,7 +195,7 @@ claude --tools "" \
   -p "Audit this workspace using the available mnai tools."
 ```
 
-- **Batch multi-file calls & use atomic staging:** `v0.3.0`'s `initialize.instructions` automatically guides agents to batch `workspace_read(reads=[...])`, `workspace_query(queries=[...])`, `workspace_search(patterns=[...], include_total_count=true)`, and `workspace_guard_scan(paths=[...])`, use `workspace_diagnostics` / `workspace_sanitizer` for build and crash logs, and combine staging + diff + checkpoint into a single `workspace_stage_edit(edits=[...], dry_run=false, include_diff=true, checkpoint=true)` call.
+- **Batch multi-file calls & use atomic staging:** Since `v0.3.0`, `initialize.instructions` automatically guides agents to batch `workspace_read(reads=[...])`, `workspace_query(queries=[...])`, `workspace_search(patterns=[...], include_total_count=true)`, and `workspace_guard_scan(paths=[...])`, use `workspace_diagnostics` / `workspace_sanitizer` for build and crash logs, and combine staging + diff + checkpoint into a single `workspace_stage_edit(edits=[...], dry_run=false, include_diff=true, checkpoint=true)` call.
 
 ---
 

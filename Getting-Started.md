@@ -1,6 +1,6 @@
 # Getting Started
 
-This page covers how to build `mnai` from source, verify the prebuilt `v0.3.0` release binaries for macOS, Linux, and Windows, run the test suite, and walk through core commands in a fresh disposable workspace.
+This page covers how to build `mnai` from source, verify the prebuilt `v0.4.0` release binaries for macOS, Linux, and Windows, run the test suite, and walk through core commands in a fresh disposable workspace.
 
 > **Important:** Use a disposable workspace with a single writer. `mnai` enforces workspace-relative path checks and secret redaction, but it is **not** an OS process sandbox. See [Security Boundaries and Design](https://github.com/jamese24/mnai/wiki/Security-Boundaries-and-Design).
 
@@ -15,12 +15,12 @@ This page covers how to build `mnai` from source, verify the prebuilt `v0.3.0` r
 
 ## Option 1: Build and Verify from Source
 
-Clone the repository at `v0.3.0`, compile with strict C17 warnings-as-errors, run the built-in self-test, and run the 9-part standalone test suite:
+Clone the repository at `v0.4.0`, compile with strict C17 warnings-as-errors, run the built-in self-test, and run the 9-part standalone test suite:
 
 ```sh
 git clone https://github.com/jamese24/mnai.git
 cd mnai
-git checkout v0.3.0
+git checkout v0.4.0
 make
 ./mnai selftest
 ./tests/run_tests.sh
@@ -46,7 +46,7 @@ You can also run the POSIX test suite against a prebuilt binary, under Clang/GCC
 
 ```sh
 # Test a prebuilt binary (still runs `make` first in a temp build dir)
-MNAI_BIN=/absolute/path/to/mnai-v0.3.0-darwin-arm64 ./tests/run_tests.sh
+MNAI_BIN=/absolute/path/to/mnai-v0.4.0-darwin-arm64 ./tests/run_tests.sh
 
 # Build and test with Clang/GCC C23 draft mode
 MNAI_TEST_CFLAGS="-std=c2x -Wall -Wextra -Werror -pedantic -O2" ./tests/run_tests.sh
@@ -59,16 +59,16 @@ MNAI_TEST_CFLAGS="-std=c17 -Wall -Wextra -Werror -pedantic -O1 -g -fsanitize=add
 
 ## Option 2: Verify and Run a Prebuilt Binary
 
-The `v0.3.0` immutable release publishes verified prebuilt binaries for all 4 target platforms alongside `SHA256SUMS.txt` and GitHub cryptographic release attestations on the [Releases](https://github.com/jamese24/mnai/releases) page:
+The `v0.4.0` immutable release publishes verified prebuilt binaries for all 4 target platforms alongside `SHA256SUMS.txt` and GitHub cryptographic release attestations on the [Releases](https://github.com/jamese24/mnai/releases) page:
 
 | Platform | Asset Name | Verified Toolchains & Runtime Link Dependencies |
 | :--- | :--- | :--- |
-| macOS Apple Silicon (`12.0+`) | `mnai-v0.3.0-darwin-arm64` | Apple Clang (`-std=c17`, `-std=c2x`, ASan+UBSan); links only `/usr/lib/libSystem.B.dylib` |
-| Linux `x86_64` | `mnai-v0.3.0-linux-x86_64` | GCC & Clang (`-std=c17`, `-std=c2x`, ASan+UBSan+LSan); links only `libc.so.6` |
-| Linux `arm64` (`aarch64`) | `mnai-v0.3.0-linux-arm64` | GCC & Clang (`-std=c17`, `-std=c2x`, ASan+UBSan); links only `libc.so.6` |
-| Windows `x86_64` | `mnai-v0.3.0-windows-x86_64.exe` | MSVC (`/std:c17 /W4 /WX /MT`), MinGW-w64 GCC, & LLVM-MinGW Clang; links only `KERNEL32.dll` |
+| macOS Apple Silicon (`12.0+`) | `mnai-v0.4.0-darwin-arm64` | Apple Clang (`-std=c17`, `-std=c2x`, ASan+UBSan); links only `/usr/lib/libSystem.B.dylib` |
+| Linux `x86_64` | `mnai-v0.4.0-linux-x86_64` | GCC & Clang (`-std=c17`, `-std=c2x`, ASan+UBSan+LSan); links only `libc.so.6` |
+| Linux `arm64` (`aarch64`) | `mnai-v0.4.0-linux-arm64` | GCC & Clang (`-std=c17`, `-std=c2x`, ASan+UBSan); links only `libc.so.6` |
+| Windows `x86_64` | `mnai-v0.4.0-windows-x86_64.exe` | MSVC (`/std:c17 /W4 /WX /MT`), MinGW-w64 GCC, & LLVM-MinGW Clang; links only `KERNEL32.dll` |
 
-Always verify the SHA-256 checksum (and optionally the GitHub release attestation via `gh release verify v0.3.0 --repo jamese24/mnai` / `gh release verify-asset`) **before** making a binary executable or running it.
+Always verify the SHA-256 checksum (and optionally the GitHub release attestation via `gh release verify v0.4.0 --repo jamese24/mnai` / `gh release verify-asset`) **before** making a binary executable or running it.
 
 ### macOS (`darwin-arm64`)
 
@@ -76,16 +76,16 @@ Always verify the SHA-256 checksum (and optionally the GitHub release attestatio
 
 ```sh
 shasum -a 256 -c --ignore-missing SHA256SUMS.txt && \
-  chmod +x mnai-v0.3.0-darwin-arm64 && \
-  (xattr -p com.apple.quarantine mnai-v0.3.0-darwin-arm64 >/dev/null 2>&1 && xattr -d com.apple.quarantine mnai-v0.3.0-darwin-arm64 || true) && \
-  ./mnai-v0.3.0-darwin-arm64 --version && \
-  ./mnai-v0.3.0-darwin-arm64 selftest
+  chmod +x mnai-v0.4.0-darwin-arm64 && \
+  (xattr -p com.apple.quarantine mnai-v0.4.0-darwin-arm64 >/dev/null 2>&1 && xattr -d com.apple.quarantine mnai-v0.4.0-darwin-arm64 || true) && \
+  ./mnai-v0.4.0-darwin-arm64 --version && \
+  ./mnai-v0.4.0-darwin-arm64 selftest
 ```
 
 ### Linux (`linux-x86_64` / `linux-arm64`)
 
 ```sh
-BIN=mnai-v0.3.0-linux-x86_64   # or mnai-v0.3.0-linux-arm64
+BIN=mnai-v0.4.0-linux-x86_64   # or mnai-v0.4.0-linux-arm64
 sha256sum -c --ignore-missing SHA256SUMS.txt && \
   chmod +x "$BIN" && \
   "./$BIN" --version && \
@@ -95,11 +95,11 @@ sha256sum -c --ignore-missing SHA256SUMS.txt && \
 ### Windows (`windows-x86_64.exe`, PowerShell)
 
 ```powershell
-$expected = (Select-String -Path SHA256SUMS.txt -Pattern 'mnai-v0\.3\.0-windows-x86_64\.exe').Line.Split(' ')[0]
-$actual = (Get-FileHash -Algorithm SHA256 .\mnai-v0.3.0-windows-x86_64.exe).Hash.ToLower()
+$expected = (Select-String -Path SHA256SUMS.txt -Pattern 'mnai-v0\.4\.0-windows-x86_64\.exe').Line.Split(' ')[0]
+$actual = (Get-FileHash -Algorithm SHA256 .\mnai-v0.4.0-windows-x86_64.exe).Hash.ToLower()
 if ($actual -ne $expected) { throw "SHA-256 mismatch!" }
-.\mnai-v0.3.0-windows-x86_64.exe --version
-.\mnai-v0.3.0-windows-x86_64.exe selftest
+.\mnai-v0.4.0-windows-x86_64.exe --version
+.\mnai-v0.4.0-windows-x86_64.exe selftest
 ```
 
 ---
@@ -113,7 +113,7 @@ Start from the cloned `mnai` repository directory after running `make`, capture 
 MNAI_REPO="$PWD"
 MNAI="$MNAI_REPO/mnai"
 # If using a downloaded prebuilt binary instead, set MNAI to its absolute path:
-# MNAI=/absolute/path/to/mnai-v0.3.0-darwin-arm64
+# MNAI=/absolute/path/to/mnai-v0.4.0-darwin-arm64
 
 DEMO_DIR="$(mktemp -d)" && cd "$DEMO_DIR"
 printf 'alpha\nbeta needle\ngamma\ndelta\n' > notes.txt
@@ -158,7 +158,7 @@ Query CSV/TSV/DSV, JSON, or JSONL deterministically with filters, histograms, an
 
 ### 3. Stage an Edit and Inspect Multi-Hunk / Compact Diffs
 
-Preview a proposal first with `--dry-run` (writes nothing to disk), then stage it under `.mnai-stage/` (optionally adding `--include-diff` and `--checkpoint` to return a replay-verified diff, post-stage `live_untouched` check, and `.mnai-stage/checkpoint.json` atomically in one call, or `--from-file FILE` for proposals up to 1 MiB):
+Preview a proposal first with `--dry-run` (writes nothing to disk), then stage it under `.mnai-stage/` (optionally passing `--expected-base-sha256 HEX|absent` to fail closed on pre-stage drift, `--include-diff` and `--checkpoint` to return a replay-verified diff, post-stage `live_untouched` check, and `.mnai-stage/checkpoint.json` atomically in one call, or `--from-file FILE` for proposals up to 1 MiB):
 
 ```sh
 NEW_CONTENT='alpha

@@ -18,7 +18,7 @@ Numeric CLI arguments (`--start-line`, `--end-line`, `--context`, `--limit`, `--
 
 ---
 
-## Hard Limits (`v0.3.0`)
+## Hard Limits (`v0.4.0`)
 
 | Limit | Value | Applies To |
 | :--- | :--- | :--- |
@@ -218,17 +218,18 @@ mnai reduce-trace [FILE | --stdin]
 Propose a UTF-8 file edit (up to `1 MiB`) under `.mnai-stage/` without modifying the live file.
 
 ```text
-mnai stage [--dry-run] [--include-diff] [--checkpoint] PATH CONTENT
-mnai stage [--dry-run] [--include-diff] [--checkpoint] PATH --from-file FILE
+mnai stage [--dry-run] [--include-diff] [--checkpoint] [--expected-base-sha256 HEX|absent] PATH CONTENT
+mnai stage [--dry-run] [--include-diff] [--checkpoint] [--expected-base-sha256 HEX|absent] PATH --from-file FILE
 ```
 
-- **`--dry-run`**: Validates path, base file, content, size, secrets, and inode uniqueness, prints JSON (`"staged": false, "dry_run": true`), and writes nothing to disk.
+- **`--dry-run`**: Validates path, expected base hash, base file, content, size, secrets, and inode uniqueness, prints JSON (`"staged": false, "dry_run": true`), and writes nothing to disk.
+- **`--expected-base-sha256 HEX|absent`**: Optimistic concurrency guard (`v0.4.0`). Supply a lowercase 64-char SHA-256 hex digest (matching the current live file) or `"absent"` (create-only staging when the target file does not yet exist). Rejects pre-stage drift with `ERR_STALE_REVISION` (exit `2`, writing nothing) and malformed values with `ERR_ARGS` (exit `2`). Path denylist/symlink checks run first so secret paths always return `DENY` (zero hash oracle).
 - **`--include-diff`**: Re-verifies the live file on disk after staging (`live_untouched: true`, `live_sha256`) and embeds a replay-verified compact `diff` object (`changed`, `hunk_count`, `verified_replay`, `eol_changed`, `live_sha256`, `staged_sha256`, `edits[]`, capped at `32 KiB`).
 - **`--checkpoint`**: Immediately runs a verified double-scan workspace checkpoint after staging (not permitted with `--dry-run`), writing `.mnai-stage/checkpoint.json` and embedding `checkpoint_recorded`, `checkpoint_path`, `checkpoint_sha256`, `staged_count`, and the full `checkpoint` summary object in the same JSON response.
 - **`--from-file FILE`**: Loads proposal bytes (up to `1 MiB`) from a workspace-relative regular file instead of an inline CLI argument.
 - **`PATH`**: Forward-slash relative path, valid UTF-8, encoded stage leaf `<= 255` bytes.
 - **`CONTENT`**: UTF-8 text without NUL bytes, `<= 1 MiB`, no secret prefixes. Existing live base file (if present) must also be valid NUL-free UTF-8 `<= 1 MiB`.
-- **JSON output:** `status`, `path`, `staged`, `dry_run`, `bytes`, `sha256`, `base_present`, `base_sha256` (hex or `null`), `proposal_sha256` (plus `live_untouched`, `live_sha256`, `diff`, and `checkpoint_recorded`/`checkpoint` when `--include-diff` / `--checkpoint` are supplied).
+- **JSON output:** `status`, `path`, `staged`, `dry_run`, `bytes`, `sha256`, `base_present`, `base_sha256` (hex or `null`), `proposal_sha256`, `live_untouched`, `expected_base_checked` (plus `live_sha256`, `diff`, and `checkpoint_recorded`/`checkpoint` when `--include-diff` / `--checkpoint` are supplied).
 - **Errors (exit `2`):** `ERR_ARGS`, `ERR_REVIEW_SIZE_LIMIT`, `ERR_BASE_UNAVAILABLE`, `ERR_STALE_REVISION`, `ERR_INVALID_PROPOSAL`, or `DENY`.
 
 ---
