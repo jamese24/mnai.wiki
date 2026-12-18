@@ -1,6 +1,6 @@
 # Getting Started
 
-This page covers how to build `mnai` from source, verify the prebuilt `v0.4.0` release binaries for macOS, Linux, and Windows, run the test suite, and walk through core commands in a fresh disposable workspace.
+This page covers how to build `mnai` from source, verify the prebuilt `v0.5.0` release binaries for macOS, Linux, and Windows, run the test suite, and walk through core commands in a fresh disposable workspace.
 
 > **Important:** Use a disposable workspace with a single writer. `mnai` enforces workspace-relative path checks and secret redaction, but it is **not** an OS process sandbox. See [Security Boundaries and Design](https://github.com/jamese24/mnai/wiki/Security-Boundaries-and-Design).
 
@@ -15,12 +15,12 @@ This page covers how to build `mnai` from source, verify the prebuilt `v0.4.0` r
 
 ## Option 1: Build and Verify from Source
 
-Clone the repository at `v0.4.0`, compile with strict C17 warnings-as-errors, run the built-in self-test, and run the 9-part standalone test suite:
+Clone the repository at `v0.5.0`, compile with strict C17 warnings-as-errors, run the built-in self-test, and run the standalone test suite:
 
 ```sh
 git clone https://github.com/jamese24/mnai.git
 cd mnai
-git checkout v0.4.0
+git checkout v0.5.0
 make
 ./mnai selftest
 ./tests/run_tests.sh
@@ -46,7 +46,7 @@ You can also run the POSIX test suite against a prebuilt binary, under Clang/GCC
 
 ```sh
 # Test a prebuilt binary (still runs `make` first in a temp build dir)
-MNAI_BIN=/absolute/path/to/mnai-v0.4.0-darwin-arm64 ./tests/run_tests.sh
+MNAI_BIN=/absolute/path/to/mnai-v0.5.0-darwin-arm64 ./tests/run_tests.sh
 
 # Build and test with Clang/GCC C23 draft mode
 MNAI_TEST_CFLAGS="-std=c2x -Wall -Wextra -Werror -pedantic -O2" ./tests/run_tests.sh
@@ -59,16 +59,16 @@ MNAI_TEST_CFLAGS="-std=c17 -Wall -Wextra -Werror -pedantic -O1 -g -fsanitize=add
 
 ## Option 2: Verify and Run a Prebuilt Binary
 
-The `v0.4.0` immutable release publishes verified prebuilt binaries for all 4 target platforms alongside `SHA256SUMS.txt` and GitHub cryptographic release attestations on the [Releases](https://github.com/jamese24/mnai/releases) page:
+The `v0.5.0` immutable release publishes verified prebuilt binaries for all 4 target platforms alongside `SHA256SUMS.txt` and GitHub cryptographic release attestations on the [Releases](https://github.com/jamese24/mnai/releases) page:
 
 | Platform | Asset Name | Verified Toolchains & Runtime Link Dependencies |
 | :--- | :--- | :--- |
-| macOS Apple Silicon (`12.0+`) | `mnai-v0.4.0-darwin-arm64` | Apple Clang (`-std=c17`, `-std=c2x`, ASan+UBSan); links only `/usr/lib/libSystem.B.dylib` |
-| Linux `x86_64` | `mnai-v0.4.0-linux-x86_64` | GCC & Clang (`-std=c17`, `-std=c2x`, ASan+UBSan+LSan); links only `libc.so.6` |
-| Linux `arm64` (`aarch64`) | `mnai-v0.4.0-linux-arm64` | GCC & Clang (`-std=c17`, `-std=c2x`, ASan+UBSan); links only `libc.so.6` |
-| Windows `x86_64` | `mnai-v0.4.0-windows-x86_64.exe` | MSVC (`/std:c17 /W4 /WX /MT`), MinGW-w64 GCC, & LLVM-MinGW Clang; links only `KERNEL32.dll` |
+| macOS Apple Silicon (`12.0+`) | `mnai-v0.5.0-darwin-arm64` | Apple Clang (`-std=c17`, `-std=c2x`, ASan+UBSan); links only `/usr/lib/libSystem.B.dylib` |
+| Linux `x86_64` | `mnai-v0.5.0-linux-x86_64` | GCC & Clang (`-std=c17`, `-std=c2x`, ASan+UBSan+LSan); links only `libc.so.6` |
+| Linux `arm64` (`aarch64`) | `mnai-v0.5.0-linux-arm64` | GCC & Clang (`-std=c17`, `-std=c2x`, ASan+UBSan); links only `libc.so.6` |
+| Windows `x86_64` | `mnai-v0.5.0-windows-x86_64.exe` | MSVC (`/std:c17 /W4 /WX /MT`), MinGW-w64 GCC, & LLVM-MinGW Clang; links only `KERNEL32.dll` |
 
-Always verify the SHA-256 checksum (and optionally the GitHub release attestation via `gh release verify v0.4.0 --repo jamese24/mnai` / `gh release verify-asset`) **before** making a binary executable or running it.
+Always verify the SHA-256 checksum (and optionally the GitHub release attestation via `gh release verify v0.5.0 --repo jamese24/mnai` / `gh release verify-asset`) **before** making a binary executable or running it.
 
 ### macOS (`darwin-arm64`)
 
@@ -76,16 +76,16 @@ Always verify the SHA-256 checksum (and optionally the GitHub release attestatio
 
 ```sh
 shasum -a 256 -c --ignore-missing SHA256SUMS.txt && \
-  chmod +x mnai-v0.4.0-darwin-arm64 && \
-  (xattr -p com.apple.quarantine mnai-v0.4.0-darwin-arm64 >/dev/null 2>&1 && xattr -d com.apple.quarantine mnai-v0.4.0-darwin-arm64 || true) && \
-  ./mnai-v0.4.0-darwin-arm64 --version && \
-  ./mnai-v0.4.0-darwin-arm64 selftest
+  chmod +x mnai-v0.5.0-darwin-arm64 && \
+  (xattr -p com.apple.quarantine mnai-v0.5.0-darwin-arm64 >/dev/null 2>&1 && xattr -d com.apple.quarantine mnai-v0.5.0-darwin-arm64 || true) && \
+  ./mnai-v0.5.0-darwin-arm64 --version && \
+  ./mnai-v0.5.0-darwin-arm64 selftest
 ```
 
 ### Linux (`linux-x86_64` / `linux-arm64`)
 
 ```sh
-BIN=mnai-v0.4.0-linux-x86_64   # or mnai-v0.4.0-linux-arm64
+BIN=mnai-v0.5.0-linux-x86_64   # or mnai-v0.5.0-linux-arm64
 sha256sum -c --ignore-missing SHA256SUMS.txt && \
   chmod +x "$BIN" && \
   "./$BIN" --version && \
@@ -95,11 +95,11 @@ sha256sum -c --ignore-missing SHA256SUMS.txt && \
 ### Windows (`windows-x86_64.exe`, PowerShell)
 
 ```powershell
-$expected = (Select-String -Path SHA256SUMS.txt -Pattern 'mnai-v0\.4\.0-windows-x86_64\.exe').Line.Split(' ')[0]
-$actual = (Get-FileHash -Algorithm SHA256 .\mnai-v0.4.0-windows-x86_64.exe).Hash.ToLower()
+$expected = (Select-String -Path SHA256SUMS.txt -Pattern 'mnai-v0\.5\.0-windows-x86_64\.exe').Line.Split(' ')[0]
+$actual = (Get-FileHash -Algorithm SHA256 .\mnai-v0.5.0-windows-x86_64.exe).Hash.ToLower()
 if ($actual -ne $expected) { throw "SHA-256 mismatch!" }
-.\mnai-v0.4.0-windows-x86_64.exe --version
-.\mnai-v0.4.0-windows-x86_64.exe selftest
+.\mnai-v0.5.0-windows-x86_64.exe --version
+.\mnai-v0.5.0-windows-x86_64.exe selftest
 ```
 
 ---
@@ -113,7 +113,7 @@ Start from the cloned `mnai` repository directory after running `make`, capture 
 MNAI_REPO="$PWD"
 MNAI="$MNAI_REPO/mnai"
 # If using a downloaded prebuilt binary instead, set MNAI to its absolute path:
-# MNAI=/absolute/path/to/mnai-v0.4.0-darwin-arm64
+# MNAI=/absolute/path/to/mnai-v0.5.0-darwin-arm64
 
 DEMO_DIR="$(mktemp -d)" && cd "$DEMO_DIR"
 printf 'alpha\nbeta needle\ngamma\ndelta\n' > notes.txt
@@ -125,17 +125,18 @@ printf 'API_SECRET=do_not_read_me\n' > .env
 
 ### 1. List and Search Files
 
-`list` reports sorted workspace files with sizes, line counts, UTF-8 validity, and SHA-256 digests — automatically excluding `.git`, `.mnai-stage`, and all 20 canonical secret filenames (`.env*`, `*.pem`, `*.key`, `.ssh`, `.aws`, etc.):
+`list` reports sorted workspace files with sizes, line counts, UTF-8 validity, and SHA-256 digests (or `--summary-only` extension/directory totals) — automatically excluding `.git`, `.mnai-stage`, and all 19 canonical secret-filename patterns (`.env*`, `*.pem`, `*.key`, `.ssh`, `.aws`, etc.):
 
 ```sh
 "$MNAI" list
+"$MNAI" list --summary-only
 ```
 
-Search with literal substring matching (`--compact` groups hits by file; `--pattern` repeats for up to 16 literals; `--context N` adds surrounding lines; `--count-only` returns counts; `--include-total-count` adds per-file `file_counts[]` alongside page-1 hits):
+Search with literal or bounded Thompson NFA regex matching (`-E`/`--regex`, `-i`/`--ignore-case`, `-w`/`--whole-word`, `--glob`, `--group-matches`, `--compact`, `--pattern`, `--context N`, `--count-only`, `--include-total-count`):
 
 ```sh
 "$MNAI" search needle --compact --context 1 --include-total-count
-"$MNAI" search --pattern alpha --pattern delta notes.txt --count-only
+"$MNAI" search -E "alpha|delta" notes.txt --count-only
 ```
 
 Every `list` and `search` response reports `scanned_files`, `skipped_files`, `depth_omissions`, `limit_omissions`, `unavailable_entries`, `complete`, and `has_more` — and `search` also reports exact `total_matches`, `matched_files`, and `scan_complete` on page 1 so callers always know whether the workspace scan was complete without paging through every hit snippet.
@@ -149,11 +150,11 @@ Read a 1-based inclusive line range as JSON (with content secret redaction, `sec
 "$MNAI" code-slice notes.txt 2 3
 ```
 
-Query CSV/TSV/DSV, JSON, or JSONL deterministically with filters, histograms, and SHA-256 provenance:
+Query CSV/TSV/DSV, JSON, or JSONL deterministically with typed filters, aggregates, sorting, histograms, and SHA-256 provenance:
 
 ```sh
-"$MNAI" query metrics.csv --filter service:eq:api --select service,ms
-"$MNAI" query metrics.csv --group-by status --count-only
+"$MNAI" query metrics.csv --filter service:eq:api --select service,ms --order-by "-ms"
+"$MNAI" query metrics.csv --group-by status --agg "count(*)" --agg "avg(ms) as avg_ms"
 ```
 
 ### 3. Stage an Edit and Inspect Multi-Hunk / Compact Diffs
@@ -170,12 +171,14 @@ delta
 "$MNAI" stage --include-diff --checkpoint notes.txt "$NEW_CONTENT"
 ```
 
-Inspect the live file (`notes.txt` is still unchanged) and view the unified review diff or compact edit review:
+Inspect the live file (`notes.txt` is still unchanged), view the unified review diff or compact edit review, and inspect/apply/discard staged proposals from the CLI (`stage-status`, `apply`, and `discard` are strictly CLI-only and never exposed over MCP):
 
 ```sh
 cat notes.txt
 "$MNAI" diff notes.txt
 "$MNAI" diff notes.txt --compact --max-bytes 4096
+"$MNAI" stage-status
+"$MNAI" apply --dry-run --all
 ```
 
 If anything edits `notes.txt` externally after staging, `"$MNAI" diff notes.txt` fails closed with `ERR_STALE_REVISION` (or `ERR_BASE_UNAVAILABLE` if deleted/unreadable) so stale patches are never reviewed against drifted content.

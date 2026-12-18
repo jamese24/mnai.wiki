@@ -38,7 +38,10 @@ The locked commit protocol works as follows:
 6. **Legacy proposals without a `.rev` sidecar** are rejected with `ERR_INVALID_PROPOSAL` and require a fresh stage/review.
 7. **Keep `.mnai-stage/` private:** Do not commit `.mnai-stage/` or publish revision sidecars, as they contain hashes of local workspace paths and file contents.
 
-> **`mnai` never overwrites live files.** After reviewing `mnai diff PATH` and verifying `base_sha256`, `proposal_sha256`, and `eol_changed`, apply the approved `.mnai-stage/s_*.stg` file externally (or discard `.mnai-stage/`).
+> **MCP agents never overwrite live files.** Staging via `workspace_stage_edit` (single-file or transactional multi-file `files[]` with deterministic `stage_receipt`) writes only inside `.mnai-stage/`. In `v0.5.0`, human operators can inspect and apply staged edits directly from the CLI (**strictly outside MCP**):
+> - `mnai stage-status [--json]` — lists staged proposals, drift status (`CLEAN`, `STALE_LIVE_DRIFT`, `CREATE_NEW`), and current `stage_receipt`.
+> - `mnai apply [--dry-run] [--force] [--receipt SHA256] (--all | PATH ...)` — verifies `O_DIRECTORY | O_NOFOLLOW`, `st_nlink == 1`, exact `mnai.revision.v1` base SHA-256 bindings, UTF-8/secret checks, and atomically commits staged files to live disk (rolling back on error).
+> - `mnai discard (--all | PATH ...)` — removes staged proposals cleanly without altering live files.
 
 ---
 
@@ -70,7 +73,7 @@ Both `search` (up to `64` hits or `64 KiB` output per page) and `list` (`128` en
 
 ### Interpreting Coverage Fields
 
-Never treat `"count": 0` as proof that a string is absent across the entire directory unless **`"scan_complete": true`** (and **`"complete": true`**, **`"has_more": false`** when expecting all hits on one page) — and note that intentionally excluded entries (`.git`, `.mnai-stage`, and the 20 canonical secret filenames) do not clear `scan_complete: true` or `complete: true`:
+Never treat `"count": 0` as proof that a string is absent across the entire directory unless **`"scan_complete": true`** (and **`"complete": true`**, **`"has_more": false`** when expecting all hits on one page) — and note that intentionally excluded entries (`.git`, `.mnai-stage`, and the 19 canonical secret-filename patterns) do not clear `scan_complete: true` or `complete: true`:
 
 | Field | Meaning |
 | :--- | :--- |

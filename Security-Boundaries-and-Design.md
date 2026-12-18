@@ -1,17 +1,17 @@
 # Security Boundaries, Design & Origin
 
-This page explains what `mnai` enforces, what it explicitly does **not** protect against, how `v0.4.0` is constructed and validated, and how licensing and review work.
+This page explains what `mnai` enforces, what it explicitly does **not** protect against, how `v0.5.0` is constructed and validated, and how licensing and review work.
 
 ---
 
 ## Security Model: What `mnai` Enforces
 
-### 1. Workspace-Relative Path Jail, 20 Secret Filenames & OS No-Follow Opens
+### 1. Workspace-Relative Path Jail, 19 Secret-Filename Patterns & OS No-Follow Opens
 
 Paths are checked by complementary validation and OS-level open helpers (`mnai_is_path_denied`, `mnai_is_internal_rel`, `mnai_has_symlink`, POSIX `openat` component walk with `O_DIRECTORY | O_NOFOLLOW`, and Windows `CreateFileW` + `FILE_FLAG_OPEN_REPARSE_POINT` + `GetFinalPathNameByHandleW`):
 
 - **Path syntax (`mnai_is_escape_only`):** Rejects empty paths, paths `> 255` bytes (`MNAI_MAX_PATH_LEN`), leading/trailing `/` or `\`, `:` (Windows drive letters or NTFS alternate data streams), ASCII control characters (`< 0x20` or `0x7F`), empty segments (`a//b`), `.`, `..`, trailing `.` or space on any segment, Windows reserved DOS device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, with or without extensions), and (on Windows builds) 8.3 short-name segments containing `~[0-9]`. *(For `list` and `search` directory scopes only, empty string and `.` mean workspace root and trailing `/` is normalized.)*
-- **Canonical secret-filename denylist (`mnai_is_secret_path`, case-insensitive, 20 entries):**
+- **Canonical secret-filename denylist (`mnai_is_secret_path`, case-insensitive, 19 patterns):**
   - `.env*` and `*.env` (any segment starting or ending with `.env`, e.g., `.env`, `.env.local`, `.envrc`, `prod.env`)
   - Certificate and key file extensions: `*.pem`, `*.key`, `*.p12`, `*.pfx`
   - Credential config files & directories: `.npmrc`, `.netrc`, `.git-credentials`, `.pypirc`, `.docker/config.json`, `.kube/config`, `.ssh`, `.aws`, `.gnupg`
@@ -49,12 +49,12 @@ How each command responds when a secret pattern is encountered:
 
 | Command | Behavior |
 | :--- | :--- |
-| `read` / `workspace_read` | Redacts matching tokens and PEM blocks in **file contents** to `[REDACTED]`, sets `"redacted": true`, and emits `secret_kinds` and `redacted_lines` |
-| `search` / `workspace_search` | Runs substring matching against redacted lines rather than raw bytes |
-| `query` / `workspace_query` | Redacts values, headers, keys, root metadata, and array paths **before** applying filters, histograms, or `count_only` (preventing blind filter-oracle probing of redacted secrets) |
+| `read` / `workspace_read` | Redacts matching tokens and PEM blocks in **file contents** to `[REDACTED]`, sets `"redacted": true`, emits `secret_kinds` and `redacted_lines`, and suppresses raw `sha256` to `"[REDACTED]"` to close content-hash oracles. Mixed `reads[]` batches return zero-oracle per-item `DENY` on canonical secrets while all-secret batches return hard `-32001 DENY` |
+| `search` / `workspace_search` | Runs literal and bounded Thompson NFA regex (`<= 256` states, `4,000,000` transition steps) matching against redacted lines rather than raw bytes |
+| `query` / `workspace_query` | Redacts values, headers, keys, root metadata, and array paths (including cross-row and within-row PEM block state) **before** applying filters, aggregates, sorting, histograms, or `count_only` (preventing blind filter-oracle probing of redacted secrets), suppressing raw `sha256` to `"[REDACTED]"`. Mixed `queries[]` batches return zero-oracle per-item `DENY` on canonical secrets while all-secret batches return hard `-32001 DENY` |
 | `diff` / `workspace_diff` | Redacts live base **file contents** before rendering hunks or compact edit reviews; sets `"redacted": true` (`secret_kinds`, `redacted_lines`) and `"masked_change": true` if raw bytes differ beneath identical redacted text |
-| `diagnostics` / `workspace_diagnostics` | Rejects secret-bearing input or unescaped JSON strings (`ERR_DIAG` / `-32001 DENY`) |
-| `sanitizer` / `workspace_sanitizer` | Rejects secret-bearing traces (`ERR_SANITIZER` / `-32001 DENY`) and strips absolute POSIX, Windows drive, and UNC host paths from all output fields |
+| `diagnostics` / `workspace_diagnostics` | In lossless JSONL mode, rejects secret-bearing input or unescaped JSON strings (`ERR_DIAG` / `-32001 DENY`); in `compiler-text-v1` mode, strips ANSI escape codes **before** redacting inline secrets and emits `"sha256": "[REDACTED]"` when redacted |
+| `sanitizer` / `workspace_sanitizer` | Redacts inline secrets in extracted fields to `[REDACTED]` (setting `"redacted": true` with `secret_kinds`), suppresses `"sha256"` to `"[REDACTED]"` whenever a secret is present anywhere in the input file (including stripped noise/shadow-byte lines), and strips absolute POSIX, Windows drive, and UNC host paths from all output fields |
 | `guard` / `workspace_guard_scan` | Streams files in 64 KiB chunks (handling tokens that straddle chunk boundaries); supports batching up to 16 paths (`--json PATH1 [...]` or MCP `paths[]`); returns `BLOCKED` (CLI exit `2`, `"reason": "secret_detected"` with `secret_kinds`, or `"denied_path"`); in CLI `guard --json`, a requested `PATH` containing a secret prefix is emitted as `"path": "[REDACTED]"` |
 | `stage` / `workspace_stage_edit` | Rejects denied/secret target paths and inline-secret live base files before checking `expected_base_sha256` or applying `edits[]` across both full-`content` and `edits[]` modes (blocking blind `old_text` and hash-confirmation oracles), enforces optional `expected_base_sha256` (`<64-hex>` or `"absent"`) pre-stage optimistic concurrency (`ERR_STALE_REVISION`), rejects proposals or boundary-assembled patches containing secret prefixes (`DENY`) before reporting stale drift, and re-verifies the live file on disk (`live_untouched: true`) under the same stage lock with automatic rollback on post-stage drift |
 | `fold` / text `checkpoint` | Rejects packing secret-bearing files or text (exit `1`) |
@@ -66,6 +66,14 @@ How each command responds when a secret pattern is encountered:
 ### 4. Temp-File Publication & No-Clobber Writes
 
 File writes (`fold`, `unfold`, staged proposals, revision sidecars, `checkpoint.json`) write to a sibling temporary file first, flush (`fsync` on POSIX, `FlushFileBuffers` on Windows), verify no symlink appeared at the destination, and publish via `link()` (no-clobber) or `rename()` (replace) on POSIX (mode `0600`) and `MoveFileExW` on Windows. During `stage` commits (including optional `--checkpoint`), POSIX writes, rollbacks, and `checkpoint.json` publication are anchored directly to the `flock`-locked `.mnai-stage/` directory descriptor via `openat`/`fstatat`/`linkat`/`renameat`/`unlinkat` + directory `fsync`, and Windows holds a non-`FILE_SHARE_DELETE` directory handle alongside `.mnai-stage/.mnai-lock`.
+
+### 5. Operator-Only CLI Commands (`stage-status`, `apply`, `discard`) & `mnai hook` Scope
+
+- **Human-gated staged writes (`stage-status` / `apply` / `discard` strictly CLI-only):** MCP agents can stage single-file or transactional multi-file (`files[]`) proposals under `.mnai-stage/` when `--allow-stage` is explicitly enabled, but can **never** invoke `stage-status`, `apply`, `discard`, or `hook` over MCP. Operator `mnai apply` locks `.mnai-stage/`, verifies `O_DIRECTORY | O_NOFOLLOW`, single hard-link count (`st_nlink == 1` on POSIX / `nNumberOfLinks == 1` on Windows), exact `mnai.revision.v1` base SHA-256 bindings (and optional `--receipt` match), UTF-8/secret screening, and atomically publishes staged files to live disk with automatic rollback on failure.
+- **Explicit security boundary of `mnai hook` (defense-in-depth vs. zero-shell isolation):** `mnai hook --claude | --agy [--guard-only | --reroute]` provides fast (`<3 ms`) `PreToolUse` blocking of canonical secret paths, workspace escapes, internal `.git`/`.mnai-stage` paths, and secret-bearing shell arguments (and on `--agy`, exits `0` with strict `{"decision":"allow"|"deny","reason":"..."}` JSON so denials fail closed). However:
+  1. **No recursive directory traversal inside native search tools:** Hook path-argument screening inspects explicit tool path/command arguments and does **not** perform recursive directory traversal inside native search tools (such as `Grep` or `grep -r` over a directory containing secrets).
+  2. **Lexical shell-command inspection limit:** Lexical token screening on shell commands (`Bash` / `run_command`) **cannot** defeat arbitrary shell obfuscation, dynamic indirection, or sub-interpreters (`python3 -c ...`, base64 decoding, environment variable indirection).
+  3. **Where strict isolation lives:** Strict recursive secret isolation is enforced by `mnai`'s own `workspace_search`, `workspace_read`, and `workspace_query` tools. When hard secret-boundary enforcement is required, disable shell and native file/search tools entirely (**Zero-Shell MCP-Only mode**) and run inside an OS sandbox.
 
 ---
 
